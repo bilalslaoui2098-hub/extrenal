@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-REPO="vogarf816-debug/extrenal"
+REPO="bilalslaoui2098-hub/extrenal"
 REF="${VESPERDASH_DEPLOY_REF:-main}"
 APP_DIR="/opt/vesperdash/app"
 VENV_PYTHON="/opt/vesperdash/venv/bin/python"

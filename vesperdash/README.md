@@ -25,13 +25,13 @@ Earlier IPA artifacts contained these credentials. Rotation is recommended becau
 Server code changes are not deployed by the iOS build workflow. The normal mode asks for confirmation that both M3SB credentials were rotated:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vogarf816-debug/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/bilalslaoui2098-hub/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash
 ```
 
 If you intentionally keep the existing credentials, use the explicit code-update mode:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vogarf816-debug/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash -s -- --keep-current-m3sb-credentials
+curl -fsSL https://raw.githubusercontent.com/bilalslaoui2098-hub/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash -s -- --keep-current-m3sb-credentials
 ```
 
 That mode preserves `/etc/vesperdash.env` and requires the exact confirmations `KEEP-EXPOSED-SECRETS` and `DEPLOY`. Both modes back up the current application, preserve `/opt/vesperdash/data`, run tests, restart the service and verify health plus protected routes. Secret values are never printed.
