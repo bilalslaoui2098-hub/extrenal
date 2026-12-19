@@ -57,6 +57,7 @@ def signed_license(key, device_id, valid=True, status=None):
 class ClientSessionSecurityTests(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(TEST_ROOT / "data", ignore_errors=True)
+        shutil.rmtree(Path(server.DATA), ignore_errors=True)
         server._DB_INITIALIZED.clear()
         secret_patcher = patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret")
         secret_patcher.start()
