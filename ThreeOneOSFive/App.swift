@@ -8,66 +8,177 @@ struct ThreeOneOSFiveApp: App {
     @StateObject private var patchDraftCoordinator = PatchDraftCoordinator()
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator();
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
-    @State private var updateOffer: AppUpdateChecker.Offer?
+    @AppStorage("vesperWelcomeShownOnce") private var hasShownWelcome = false
+    @State private var showWelcome = false
+    @State private var updateRequired = false
+    @State private var releaseDownloadURL: URL?
+    @State private var releaseUpdateMessage = "IPA UPDATED, PLEASE DOWNLOAD NEW VERSION"
+    @State private var identityViolation: Bool
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
         setupLogCapture()
-        log("app: 3105 launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
+        // Bundle name, executable name, display name and icon may differ after
+        // signing/repackaging; do not block or terminate the app for that.
+        _identityViolation = State(initialValue: false)
+        log("app: SAKK EXTERNAL launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
+        SandboxAccess.prepare()
     }
 
     private var language: AppLanguage {
         AppLanguage(rawValue: languageCode) ?? .english
     }
 
-    private func checkForUpdate() {
-        Task {
-            guard let offer = await AppUpdateChecker.check() else { return }
-            await MainActor.run { updateOffer = offer }
-        }
-    }
-
     var body: some Scene {
         WindowGroup {
-            Group {
-                if licenseManager.isActive {
-                    ContentView()
-                        .environmentObject(licenseManager)
-                } else {
-                    LicenseActivationView(manager: licenseManager)
+            if updateRequired {
+                VesperBuildUpdateRequiredView(downloadURL: releaseDownloadURL, message: releaseUpdateMessage)
+            } else if identityViolation {
+                VesperSecurityAlertView()
+            } else {
+                Group {
+                    if licenseManager.isActive {
+                        ZStack {
+                            ContentView()
+                                .environmentObject(licenseManager)
+                            if showWelcome {
+                                WelcomeView()
+                                    .zIndex(1)
+                            }
+                        }
+                    } else {
+                        LicenseActivationView(manager: licenseManager)
+                    }
                 }
-            }
                 .environmentObject(appState)
                 .environmentObject(patchDraftCoordinator)
                 .environmentObject(fileOperationCoordinator)
                 .environment(\.appLanguage, language)
                 .environment(\.locale, language.locale)
-            .alert(item: $updateOffer) { offer in
-                Alert(
-                    title: Text(language.text("update.title")),
-                    message: Text(language.text("update.message", offer.version)),
-                    primaryButton: .default(Text(language.text("update.agree"))) {
-                        UIApplication.shared.open(offer.url)
-                    },
-                    secondaryButton: .cancel(Text(language.text("update.dismiss"))) {
-                        AppUpdateChecker.dismiss(version: offer.version)
-                    }
-                )
+            .onChange(of: licenseManager.isActive) { active in
+                guard active else { return }
+                appState.detectSupport()
+                presentWelcomeOnce()
             }
             .onAppear {
+                checkReleasePolicy()
+                if licenseManager.isActive {
+                    appState.detectSupport()
+                    presentWelcomeOnce()
+                }
                 licenseManager.beginLaunchSession()
-                appState.detectSupport()
-                checkForUpdate()
             }
             .onChange(of: scenePhase) { phase in
-                guard phase == .active else { return }
-                licenseManager.beginLaunchSession()
-                appState.detectSupport()
+                if phase == .active {
+                    checkReleasePolicy()
+                    guard licenseManager.hasRememberedKey else { return }
+                    licenseManager.beginLaunchSession()
+                } else {
+                    licenseManager.cancelPendingSilentCheck()
+                }
             }
             .onOpenURL { url in
                 patchDraftCoordinator.presentImport(url)
             }
             .preferredColorScheme(.dark)
+            }
+        }
+    }
+
+    private func presentWelcomeOnce() {
+        guard !hasShownWelcome else { return }
+        hasShownWelcome = true
+        showWelcome = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.85) {
+            showWelcome = false
+        }
+    }
+
+    private func checkReleasePolicy() {
+        Task {
+            guard let policy = try? await VesperDashRemoteSync.fetchReleasePolicy() else {
+                // Keep existing behavior during temporary network outages.
+                return
+            }
+            let currentBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0
+            let blocked = policy.minimumBuild > 0 && currentBuild < policy.minimumBuild
+            await MainActor.run {
+                updateRequired = blocked
+                releaseDownloadURL = policy.downloadURL
+                releaseUpdateMessage = policy.displayUpdateMessage
+            }
+        }
+    }
+}
+
+private struct VesperBuildUpdateRequiredView: View {
+    let downloadURL: URL?
+    let message: String
+
+    var body: some View {
+        ZStack {
+            AppTheme.pageBackground.ignoresSafeArea()
+            VStack(spacing: 18) {
+                Image(systemName: "arrow.down.app.fill")
+                    .font(.system(size: 46, weight: .semibold))
+                    .foregroundStyle(AppTheme.accent)
+                Text(message)
+                    .font(.system(size: 21, weight: .black, design: .rounded))
+                    .tracking(0.7)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+                Text("This build is no longer supported. Download the latest IPA to continue.")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.75))
+                    .multilineTextAlignment(.center)
+                if let downloadURL {
+                    Link(destination: downloadURL) {
+                        Text("DOWNLOAD NEW VERSION")
+                            .font(.system(size: 14, weight: .bold))
+                            .tracking(0.8)
+                            .foregroundStyle(.black)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 14)
+                            .background(AppTheme.accent, in: Capsule())
+                    }
+                    .padding(.top, 4)
+                }
+            }
+            .padding(28)
+            .frame(maxWidth: 360)
+            .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.14), lineWidth: 1))
+            .padding(24)
+        }
+        .preferredColorScheme(.dark)
+        .accessibilityIdentifier("vesper-build-update-required")
+    }
+}
+
+private struct VesperSecurityAlertView: View {
+    private let message = "The external name or bundle identifier was modified. For security reasons, this product cannot be used after those changes."
+
+    var body: some View {
+        ZStack {
+            AppTheme.pageBackground.ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Security Alert")
+                    .font(.system(size: 20, weight: .bold))
+                    .foregroundStyle(.white)
+                Text(message)
+                    .font(.system(size: 16))
+                    .foregroundStyle(.white.opacity(0.9))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(24)
+            .frame(maxWidth: 340, alignment: .leading)
+            .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.18), lineWidth: 1))
+            .padding(.horizontal, 28)
+        }
+        .preferredColorScheme(.dark)
+        .onAppear {
+            log("integrity: legacy identity alert disabled")
         }
     }
 }
@@ -96,7 +207,8 @@ class AppState: ObservableObject {
             major: v.major,
             minor: v.minor,
             patch: v.patch,
-            build: AppInfo.osBuild
+            build: AppInfo.osBuild,
+            isA10: DeviceCPU.isA10
         )
 #if targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("--simulate-access") {
@@ -175,5 +287,33 @@ class AppState: ObservableObject {
                 }
             }
         }
+    }
+}
+
+
+private struct WelcomeView: View {
+    var body: some View {
+        ZStack {
+            AnimatedHyperBackdrop().ignoresSafeArea()
+            VStack(spacing: 16) {
+                Image("SAKKExternalLogo")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(height: 112)
+                    .clipShape(Circle())
+                    .overlay(Circle().stroke(AppTheme.accent.opacity(0.7), lineWidth: 1))
+                Text("WELCOME TO SAKK EXTERNAL")
+                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .tracking(1.2)
+                    .foregroundStyle(.white)
+                    .multilineTextAlignment(.center)
+            }
+            .padding(28)
+            .background(.ultraThinMaterial.opacity(0.72), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.42), lineWidth: 1))
+            .padding(24)
+        }
+        .preferredColorScheme(.dark)
+        .accessibilityIdentifier("vesper-welcome-screen")
     }
 }

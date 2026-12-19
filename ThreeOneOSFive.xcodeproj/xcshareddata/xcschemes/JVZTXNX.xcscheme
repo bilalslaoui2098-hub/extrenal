@@ -14,9 +14,9 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
-               BlueprintIdentifier = "3105A500"
-               BuildableName = "3105.app"
-               BlueprintName = "3105"
+               BlueprintIdentifier = "E00000000000000000000001"
+               BuildableName = "SAKK EXTERNAL.app"
+               BlueprintName = "SAKK EXTERNAL"
                ReferencedContainer = "container:ThreeOneOSFive.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
@@ -36,9 +36,9 @@
       <BuildableProductRunnable runnableDebuggingMode = "0">
          <BuildableReference
             BuildableIdentifier = "primary"
-            BlueprintIdentifier = "3105A500"
-            BuildableName = "3105.app"
-            BlueprintName = "3105"
+            BlueprintIdentifier = "E00000000000000000000001"
+            BuildableName = "SAKK EXTERNAL.app"
+            BlueprintName = "SAKK EXTERNAL"
             ReferencedContainer = "container:ThreeOneOSFive.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
@@ -53,8 +53,8 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "3105A500"
-            BuildableName = "3105.app"
-            BlueprintName = "3105"
+            BuildableName = "SAKK EXTERNAL.app"
+            BlueprintName = "SAKK EXTERNAL"
             ReferencedContainer = "container:ThreeOneOSFive.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>

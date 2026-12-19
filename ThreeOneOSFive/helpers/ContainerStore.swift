@@ -269,7 +269,7 @@ enum ContainerStore {
     ) -> [ApplicationBundleMetadata] {
         let handle = grantContainerAccess(rootPath)
         defer {
-            if handle >= 0 { bad_query_release(handle) }
+            if handle >= 0 { SandboxAccess.release(handle) }
         }
 
         let fileManager = FileManager.default
@@ -375,7 +375,7 @@ enum ContainerStore {
                 }
             }
             defer {
-                if handle >= 0 { bad_query_release(handle) }
+                if handle >= 0 { SandboxAccess.release(handle) }
             }
 
             let names = (try? FileManager.default.contentsOfDirectory(atPath: cachePath)) ?? []
@@ -446,7 +446,7 @@ enum ContainerStore {
 
         let handle = grantContainerAccess(path)
         if handle >= 0 {
-            defer { bad_query_release(handle) }
+            defer { SandboxAccess.release(handle) }
             if let names = try? FileManager.default.contentsOfDirectory(atPath: path), !names.isEmpty {
                 return names.map { (path as NSString).appendingPathComponent($0) }
             }
@@ -495,9 +495,7 @@ enum ContainerStore {
 
     static func grantContainerAccess(_ containerPath: String) -> Int64 {
         guard shouldUseBadQuery else { return -1 }
-        let clean = containerPath.hasSuffix("/") ? String(containerPath.dropLast()) : containerPath
-        var pathC = clean.utf8CString.map { Int8($0) }
-        return bad_query(&pathC, true, nil, false)
+        return SandboxAccess.grant(path: containerPath)
     }
 
     static func containersFromFilesystem() -> [InstalledApp] {
@@ -556,7 +554,7 @@ enum ContainerStore {
 
         let handle = grantContainerAccess(fallback.containerPath)
         defer {
-            if handle >= 0 { bad_query_release(handle) }
+            if handle >= 0 { SandboxAccess.release(handle) }
         }
 
         let libraryPath = (fallback.containerPath as NSString).appendingPathComponent("Library")

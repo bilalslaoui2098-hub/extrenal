@@ -5,13 +5,11 @@ import Security
 
 enum PatchPackageCodec {
     private static let magic = Data("3105PATCH\0".utf8)
-    static let latestSchemaVersion = 2
+    // VesperDash currently publishes schema 9 packages. The envelope and
+    // payload remain compatible with the existing decoder, so keep decoding
+    // v1-v9 while preserving the same authenticated payload checks.
+    static let latestSchemaVersion = 9
     private static let minimumSchemaVersion = 1
-
-    // Built-in resources are encrypted at rest. This value is only used by the
-    // application to unlock its bundled resources; imported packages still
-    // require the user-supplied password.
-    static let bundledResourcePassword = "xTop1-External-Internal-Patch-Key-2026"
 
     private struct Envelope: Codable {
         let schemaVersion: Int

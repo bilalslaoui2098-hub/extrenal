@@ -250,7 +250,7 @@ struct FileBrowserView: View {
             ZStack {
                 if let activityText {
                     ZStack {
-                        Color.black.opacity(0.35)
+                        AppTheme.pageBackground.opacity(0.72)
                             .ignoresSafeArea()
                         ProgressView(activityText)
                             .padding()
@@ -1450,9 +1450,9 @@ private struct FileEntryRow: View {
     }
 
     private var tint: Color {
-        if entry.isDirectory { return .blue }
+        if entry.isDirectory { return AppTheme.secondaryAccent }
         if ["jpg", "jpeg", "png", "gif", "heic", "webp"].contains(fileExtension) {
-            return .purple
+            return AppTheme.paper.opacity(0.82)
         }
         return AppTheme.accent
     }

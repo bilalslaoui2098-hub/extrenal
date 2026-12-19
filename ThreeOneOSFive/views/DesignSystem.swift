@@ -1,12 +1,62 @@
 import SwiftUI
 
 enum AppTheme {
-    // Dark red, white and black palette shared by every primary screen.
-    static let accent = Color(red: 0.58, green: 0.015, blue: 0.025)
-    static let secondaryAccent = Color.white
-    static let pageBackground = Color.black
-    static let consoleBackground = Color(red: 0.035, green: 0.008, blue: 0.010)
-    static let referenceCard = Color(red: 0.16, green: 0.012, blue: 0.018).opacity(0.78)
+    static let redKey = "appAccentRed"
+    static let greenKey = "appAccentGreen"
+    static let blueKey = "appAccentBlue"
+    static let rainbowKey = "appRainbowEnabled"
+    static let defaultChannel = 255.0
+    static var rainbowHue = 0.0
+
+    private static func channel(_ key: String, fallback: Double) -> Double {
+        let value = UserDefaults.standard.object(forKey: key) as? Double ?? fallback
+        return min(255, max(0, value)) / 255
+    }
+
+    private static var accentRGB: (Double, Double, Double) {
+        if UserDefaults.standard.bool(forKey: rainbowKey) {
+            let hue = rainbowHue * 6
+            let sector = Int(hue) % 6
+            let fraction = hue - floor(hue)
+            let q = 1 - fraction
+            switch sector {
+            case 0: return (1, fraction, 0)
+            case 1: return (q, 1, 0)
+            case 2: return (0, 1, fraction)
+            case 3: return (0, q, 1)
+            case 4: return (fraction, 0, 1)
+            default: return (1, 0, q)
+            }
+        }
+        return (
+            channel(redKey, fallback: defaultChannel),
+            channel(greenKey, fallback: defaultChannel),
+            channel(blueKey, fallback: defaultChannel)
+        )
+    }
+
+    static var accent: Color {
+        let c = accentRGB
+        return Color(red: c.0, green: c.1, blue: c.2)
+    }
+    static var secondaryAccent: Color {
+        let c = accentRGB
+        return Color(red: min(1, c.0 * 0.78 + 0.22), green: min(1, c.1 * 0.78 + 0.22), blue: min(1, c.2 * 0.78 + 0.22))
+    }
+    static var pageBackground: Color {
+        let c = accentRGB
+        return Color(red: c.0 * 0.012, green: c.1 * 0.012, blue: c.2 * 0.012)
+    }
+    static var consoleBackground: Color {
+        let c = accentRGB
+        return Color(red: c.0 * 0.025, green: c.1 * 0.025, blue: c.2 * 0.025)
+    }
+    static var referenceCard: Color {
+        let c = accentRGB
+        return Color(red: c.0 * 0.07, green: c.1 * 0.07, blue: c.2 * 0.07)
+    }
+    static let paper = Color(red: 0.94, green: 0.97, blue: 1.00)
+    static let ink = Color(red: 0.015, green: 0.035, blue: 0.10)
     static let pageInset: CGFloat = 16
     static let rowIconSize: CGFloat = 17
     static let rowIconFrame: CGFloat = 28
@@ -84,7 +134,9 @@ struct AppLogo: View {
 
     var body: some View {
         Group {
-            if let icon = UIImage(named: "AppIcon60x60")
+            if let icon = UIImage(named: "SAKKExternalLogo")
+                ?? UIImage(named: "SAKKExternalLogo")
+                ?? UIImage(named: "AppIcon60x60")
                 ?? Bundle.main.path(forResource: "AppIcon60x60@2x", ofType: "png").flatMap(UIImage.init(contentsOfFile:))
                 ?? UIImage(named: "AppIcon") {
                 Image(uiImage: icon)
@@ -95,7 +147,7 @@ struct AppLogo: View {
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .background(AppTheme.accent)
+                    .background(AppTheme.pageBackground)
             }
         }
         .frame(width: size, height: size)

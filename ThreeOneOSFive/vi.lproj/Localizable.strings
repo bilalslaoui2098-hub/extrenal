@@ -171,18 +171,18 @@
 "patch.password_once_message" = "Sau khi mở khóa thành công, thiết bị này chỉ nhớ khóa nội dung, không lưu mật khẩu.";
 "patch.unlock" = "Mở khóa";
 "patch.apply" = "Áp dụng patch";
-"patch.restore" = "Khôi phục file gốc";
+"patch.restore" = "Khôi phục gói";
 "patch.apply_footer" = "Trước khi ghi, 3105 phân giải từng bundle trên thiết bị này và sao lưu mọi file gốc để khôi phục.";
 "patch.apply_confirm_title" = "Áp dụng patch này?";
 "patch.apply_confirm_message" = "Mọi bundle identifier và đường dẫn tương đối sẽ được kiểm tra lại. File gốc được sao lưu trước lần ghi đầu tiên.";
-"patch.restore_confirm_title" = "Khôi phục các file gốc?";
+"patch.restore_confirm_title" = "Khôi phục gói này?";
 "patch.created_message" = "Đã tạo dự án patch.";
 "patch.updated_message" = "Đã cập nhật dự án mà không thay đổi mật khẩu.";
 "patch.imported_message" = "Đã nhập gói .3105.";
 "patch.unlocked_message" = "Đã mở khóa. Thiết bị này sẽ không hỏi lại mật khẩu của gói này.";
 "patch.workspace_synced_message" = "Đã đồng bộ workspace của patch.";
 "patch.applied_message" = "Đã áp dụng mọi quy tắc và sao lưu các file gốc.";
-"patch.restored_message" = "Đã khôi phục các file gốc.";
+"patch.restored_message" = "Đã khôi phục gói và file gốc.";
 "patch.error.unsupported_format" = "Đây không phải là gói patch .3105 hợp lệ.";
 "patch.error.unsupported_version" = "Patch này yêu cầu phiên bản 3105 mới hơn. Hãy cập nhật ứng dụng trước khi nhập.";
 "patch.error.password_or_corrupt" = "Mật khẩu sai hoặc gói đã bị chỉnh sửa.";
@@ -215,6 +215,10 @@
 "status.unsupported_reason" = "Không hỗ trợ: %@";
 "method.simulator_preview" = "bản xem trước Simulator";
 
+"settings.appearance" = "Giao diện";
+"settings.accent_color" = "Màu nhấn";
+"settings.reset_color" = "Đặt lại màu";
+"settings.open_support" = "Mở hỗ trợ Discord";
 "settings.title" = "Cài đặt";
 "settings.language" = "Ngôn ngữ";
 "settings.ios_version" = "Phiên bản iOS";
@@ -511,3 +515,41 @@
 "wallpaper.error.install" = "Cài đặt thất bại và mọi descriptor đã thêm trong lần thử này đã được rollback.";
 "wallpaper.error.restore" = "3105 không thể xóa an toàn toàn bộ descriptor của lần cài này.";
 "wallpaper.error.unknown" = "Đã xảy ra lỗi không mong muốn. Hãy kiểm tra Nhật ký phiên để biết chi tiết.";
+
+
+/* VESPER Profile, startup, and navigation */
+"vesper.tab.aim" = "AIM";
+"vesper.tab.hologram" = "BODY / VŨ KHÍ";
+"vesper.tab.skin_mod" = "MOD GIAO DIỆN";
+"vesper.tab.compatibility" = "TƯƠNG THÍCH";
+"vesper.tab.profile" = "HỒ SƠ";
+"vesper.tab.developer" = "NHÀ PHÁT TRIỂN";
+"vesper.profile.title" = "HỒ SƠ";
+"vesper.profile.subtitle" = "TÀI KHOẢN CỦA TÔI";
+"vesper.profile.license_time_left" = "THỜI GIAN GIẤY PHÉP CÒN LẠI";
+"vesper.profile.expires" = "HẾT HẠN %@";
+"vesper.profile.expiry_unreadable" = "KHÔNG ĐỌC ĐƯỢC NGÀY HẾT HẠN";
+"vesper.profile.no_expiry" = "KHÔNG CÓ NGÀY HẾT HẠN";
+"vesper.profile.checking" = "ĐANG KIỂM TRA NỀN";
+"vesper.profile.expiry_unavailable" = "KHÔNG CÓ THÔNG TIN HẾT HẠN";
+"vesper.profile.last_check" = "LẦN KIỂM TRA CUỐI %@";
+"vesper.profile.silent_check" = "KIỂM TRA ẨN: 5 GIÂY SAU KHI MỞ / QUAY LẠI";
+"vesper.time.days" = "còn %d ngày %d giờ %d phút %d giây";
+"vesper.time.hours" = "còn %d giờ %d phút %d giây";
+"vesper.time.minutes" = "còn %d phút %d giây";
+"vesper.time.seconds" = "còn %d giây";
+"vesper.profile.access_key" = "KHÓA TRUY CẬP";
+"vesper.profile.key_not_found" = "KHÔNG TÌM THẤY KHÓA";
+"vesper.profile.key_saved" = "Được lưu an toàn trên thiết bị này";
+"vesper.profile.owner_support" = "HỖ TRỢ CHỦ SỞ HỮU";
+"vesper.profile.contact_owner" = "Liên hệ chủ sở hữu nếu bạn gặp sự cố";
+"vesper.profile.language" = "NGÔN NGỮ ỨNG DỤNG";
+"vesper.profile.choose_language" = "Chọn ngôn ngữ";
+"vesper.profile.sign_out" = "ĐĂNG XUẤT";
+"vesper.loading.title" = "ĐANG TẢI VESPER";
+"vesper.loading.resources" = "ĐANG TẢI TÀI NGUYÊN TỪ MÁY CHỦ";
+"vesper.tab.more" = "THÊM";
+"settings.more_subtitle" = "TÙY CHỌN ỨNG DỤNG";
+"settings.more_detail" = "Màu, ngôn ngữ và hỗ trợ";
+"settings.rainbow" = "RGB cầu vồng";
+"settings.rainbow_active" = "Màu cầu vồng đang bật";

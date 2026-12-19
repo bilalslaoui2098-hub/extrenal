@@ -150,7 +150,11 @@ enum PatchTransaction {
             .appendingPathComponent(project.id.uuidString, isDirectory: true)
             .appendingPathComponent(transactionID.uuidString, isDirectory: true)
         do {
-            try fileManager.createDirectory(at: transactionDirectory, withIntermediateDirectories: true)
+            try fileManager.createDirectory(
+                at: transactionDirectory,
+                withIntermediateDirectories: true,
+                attributes: [.protectionKey: FileProtectionType.complete]
+            )
         } catch {
             throw PatchPackageError.applyFailed
         }
@@ -172,6 +176,10 @@ enum PatchTransaction {
                 if let backupFilename {
                     let backupURL = transactionDirectory.appendingPathComponent(backupFilename)
                     try fileManager.copyItem(at: resolved.target, to: backupURL)
+                    try fileManager.setAttributes(
+                        [.protectionKey: FileProtectionType.complete],
+                        ofItemAtPath: backupURL.path
+                    )
                     originalDigest = try digestFile(backupURL)
                 }
                 records.append(Record(
@@ -295,9 +303,29 @@ enum PatchTransaction {
         }
     }
 
+    static func discardBackup(
+        for receipt: PatchTransactionReceipt,
+        fileManager: FileManager = .default
+    ) throws {
+        let journal = try readJournal(receipt.journalURL)
+        guard journal.transactionID == receipt.id,
+              journal.projectID == receipt.projectID,
+              journal.status == .restored else {
+            throw PatchPackageError.restoreFailed
+        }
+        let transactionDirectory = receipt.journalURL.deletingLastPathComponent().standardizedFileURL
+        guard transactionDirectory.lastPathComponent == receipt.id.uuidString,
+              transactionDirectory.deletingLastPathComponent().lastPathComponent == receipt.projectID.uuidString,
+              transactionDirectory.path != "/" else {
+            throw PatchPackageError.restoreFailed
+        }
+        try fileManager.removeItem(at: transactionDirectory)
+    }
+
     static func latestReceipt(
         projectID: UUID,
         backupRoot: URL,
+        targetBundleID: String? = nil,
         fileManager: FileManager = .default
     ) -> PatchTransactionReceipt? {
         let projectDirectory = backupRoot.appendingPathComponent(projectID.uuidString, isDirectory: true)
@@ -311,6 +339,11 @@ enum PatchTransaction {
             let url = directory.appendingPathComponent(journalFilename)
             guard let journal = try? readJournal(url),
                   journal.status == .applied else { return nil }
+            if let targetBundleID {
+                let bundleIDs = journal.records.map(\.bundleID)
+                    + (journal.createdDirectories ?? []).map(\.bundleID)
+                guard bundleIDs.contains(targetBundleID) else { return nil }
+            }
             return (journal, url)
         }
         .sorted { $0.0.createdAt > $1.0.createdAt }
@@ -364,9 +397,12 @@ enum PatchTransaction {
                 fileManager: fileManager
             )
 
-            if requirePatchedDigest {
-                guard fileManager.fileExists(atPath: target.path),
-                      try digestFile(target) == record.replacementDigest else {
+            let targetExists = fileManager.fileExists(atPath: target.path)
+            if requirePatchedDigest, targetExists {
+                let targetDigest = try digestFile(target)
+                let targetMatchesReplacement = targetDigest == record.replacementDigest
+                let targetMatchesOriginal = record.originalExisted && targetDigest == record.originalDigest
+                guard targetMatchesReplacement || targetMatchesOriginal else {
                     throw PatchPackageError.restoreFailed
                 }
             }

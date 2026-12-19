@@ -3,22 +3,42 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.appLanguage) private var language
-    @EnvironmentObject private var appState: AppState
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
+    @AppStorage(AppTheme.redKey) private var red = AppTheme.defaultChannel
+    @AppStorage(AppTheme.greenKey) private var green = AppTheme.defaultChannel
+    @AppStorage(AppTheme.blueKey) private var blue = AppTheme.defaultChannel
+    @AppStorage(AppTheme.rainbowKey) private var rainbowEnabled = false
+
+    private let discordURL = URL(string: "https://discord.gg/VqkjH4pJv")!
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing: 14) {
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("xTop1").font(.headline)
-                            Text(language.text("common.version", appVersion))
-                                .font(.subheadline)
-                                .foregroundStyle(.secondary)
-                        }
+                Section(language.text("settings.appearance")) {
+                    Toggle(isOn: $rainbowEnabled) {
+                        Label(language.text("settings.rainbow"), systemImage: "rainbow")
                     }
-                    .padding(.vertical, 4)
+                    .tint(AppTheme.accent)
+
+                    HStack(spacing: 12) {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(AppTheme.accent)
+                            .frame(width: 42, height: 28)
+                        Text(language.text(rainbowEnabled ? "settings.rainbow_active" : "settings.accent_color"))
+                            .foregroundStyle(.primary)
+                        Spacer()
+                    }
+
+                    rgbRow(title: "R", value: $red, color: .red)
+                    rgbRow(title: "G", value: $green, color: .green)
+                    rgbRow(title: "B", value: $blue, color: .blue)
+
+                    Button(language.text("settings.reset_color")) {
+                        red = AppTheme.defaultChannel
+                        green = AppTheme.defaultChannel
+                        blue = AppTheme.defaultChannel
+                        rainbowEnabled = false
+                    }
                 }
 
                 Section(language.text("settings.language")) {
@@ -27,41 +47,30 @@ struct SettingsView: View {
                             Text(option.displayName).tag(option.rawValue)
                         }
                     }
-                    .pickerStyle(.segmented)
-                    .labelsHidden()
+                    .pickerStyle(.menu)
                 }
 
-                Section(language.text("common.device")) {
-                    LabeledContent(language.text("dashboard.hardware_model"), value: AppInfo.displayMachineName)
-                    LabeledContent(language.text("settings.ios_version"), value: "\(AppInfo.osVersion) (\(AppInfo.osBuild))")
-                }
-
-                Section {
-                    HStack {
-                        Text(language.text("settings.current_version"))
-                        Spacer()
-                        Text(language.text(appState.isSupported ? "settings.supported" : "settings.unsupported"))
-                        .foregroundStyle(appState.isSupported ? Color.green : Color.red)
-                    }
-                    LabeledContent("iOS 17", value: ExploitSupportPolicy.verifiedIOS17Range)
-                    LabeledContent("iOS 18", value: ExploitSupportPolicy.verifiedIOS18Range)
-                    LabeledContent("iOS 26", value: ExploitSupportPolicy.verifiedIOS26Range)
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("iOS 27.0")
-                            .font(.body)
-                        ForEach(ExploitSupportPolicy.verifiedIOS27Builds, id: \.build) { version in
-                            Text(versionLabel(version))
-                            .font(.caption.monospaced())
-                            .foregroundStyle(.secondary)
+                Section(language.text("settings.support")) {
+                    Link(destination: discordURL) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "bubble.left.and.bubble.right.fill")
+                                .foregroundStyle(AppTheme.accent)
+                                .frame(width: 30, height: 30)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Discord")
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                Text("discord.gg/VqkjH4pJv")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: "arrow.up.right")
+                                .foregroundStyle(AppTheme.accent)
                         }
                     }
-                    .padding(.vertical, 2)
-                } header: {
-                    Text(language.text("settings.verified_versions"))
-                } footer: {
-                    Text(language.text("settings.supported_versions_footer"))
+                    .accessibilityLabel(language.text("settings.open_support"))
                 }
-
             }
             .tint(AppTheme.accent)
             .scrollContentBackground(.hidden)
@@ -77,52 +86,19 @@ struct SettingsView: View {
         }
     }
 
-    private var appVersion: String {
-        Bundle.main.object(forInfoDictionaryKey: "AppReleaseDisplayVersion") as? String
-            ?? Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "1.0"
-    }
-
-    private func versionLabel(
-        _ version: (beta: Int, publicBeta: Int?, build: String)
-    ) -> String {
-        if let publicBeta = version.publicBeta {
-            return language.text(
-                "settings.developer_public_beta_build",
-                Int64(version.beta),
-                Int64(publicBeta),
-                version.build
-            )
+    private func rgbRow(title: String, value: Binding<Double>, color: Color) -> some View {
+        HStack(spacing: 10) {
+            Text(title)
+                .font(.headline.monospaced())
+                .foregroundStyle(color)
+                .frame(width: 24)
+            Slider(value: value, in: 0...255, step: 1)
+                .tint(color)
+            Text("\(Int(value.wrappedValue))")
+                .font(.caption.monospacedDigit())
+                .frame(width: 32, alignment: .trailing)
         }
-        return language.text(
-            "settings.developer_beta_build",
-            Int64(version.beta),
-            version.build
-        )
-    }
-
-    @ViewBuilder
-    private func creditsRow(name: String, role: String, url: String) -> some View {
-        if let destination = URL(string: url) {
-            Link(destination: destination) {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(name)
-                            .font(.headline)
-                            .foregroundStyle(.primary)
-                        Text(role)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Image(systemName: "arrow.up.right")
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(AppTheme.accent)
-                        .frame(width: 28, height: 28)
-                }
-                .contentShape(Rectangle())
-            }
-            .accessibilityLabel(language.text("accessibility.open_profile", name))
-        }
+        .disabled(rainbowEnabled)
+        .opacity(rainbowEnabled ? 0.45 : 1)
     }
 }

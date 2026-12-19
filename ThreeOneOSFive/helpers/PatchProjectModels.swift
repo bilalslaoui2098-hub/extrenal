@@ -116,6 +116,50 @@ struct PatchProject: Codable, Identifiable, Hashable {
     }
 }
 
+extension PatchProject {
+    func retargeted(to bundleID: String, targetPath: String) -> PatchProject {
+        PatchProject(
+            id: id,
+            name: name,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            bundleIdentifiers: [bundleID],
+            directories: [],
+            rules: rules.map {
+                PatchRule(
+                    id: $0.id,
+                    bundleID: bundleID,
+                    relativePath: targetPath,
+                    replacementFilename: $0.replacementFilename,
+                    replacementData: $0.replacementData
+                )
+            }
+        )
+    }
+
+    func retargeted(to bundleID: String) -> PatchProject {
+        PatchProject(
+            id: id,
+            name: name,
+            createdAt: createdAt,
+            updatedAt: updatedAt,
+            bundleIdentifiers: [bundleID],
+            directories: directories.map {
+                PatchDirectory(id: $0.id, bundleID: bundleID, relativePath: $0.relativePath)
+            },
+            rules: rules.map {
+                PatchRule(
+                    id: $0.id,
+                    bundleID: bundleID,
+                    relativePath: $0.relativePath,
+                    replacementFilename: $0.replacementFilename,
+                    replacementData: $0.replacementData
+                )
+            }
+        )
+    }
+}
+
 struct PatchPackageSummary: Equatable, Identifiable {
     var id: UUID { packageID }
     let packageID: UUID
@@ -146,6 +190,7 @@ enum PatchPackageError: Error, Equatable {
     case keychainFailed
     case targetAppUnavailable(String)
     case symbolicLinkUnsupported
+    case missingTarget(String)
     case applyFailed
     case restoreFailed
     case invalidImportLink
@@ -166,6 +211,7 @@ extension PatchPackageError: LocalizedError {
         case .keychainFailed: return "patch.error.keychain"
         case .targetAppUnavailable: return "patch.error.app_unavailable"
         case .symbolicLinkUnsupported: return "patch.error.symlink"
+        case .missingTarget: return "patch.error.apply"
         case .applyFailed: return "patch.error.apply"
         case .restoreFailed: return "patch.error.restore"
         case .invalidImportLink: return "patch.error.invalid_import_link"
@@ -174,7 +220,10 @@ extension PatchPackageError: LocalizedError {
     }
 
     var errorDescription: String? {
-        let message = String(localized: String.LocalizationValue(localizationKey))
+        if case .missingTarget(let path) = self {
+            return "Target file not found in game container: \(path)"
+        }
+        let message = AppLanguage.currentText(localizationKey)
         if let localizationArgument {
             return String(format: message, localizationArgument)
         }
@@ -184,6 +233,9 @@ extension PatchPackageError: LocalizedError {
     var localizationArgument: String? {
         if case .targetAppUnavailable(let bundleID) = self {
             return bundleID
+        }
+        if case .missingTarget(let path) = self {
+            return path
         }
         return nil
     }

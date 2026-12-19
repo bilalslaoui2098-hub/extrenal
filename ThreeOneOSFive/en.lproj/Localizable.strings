@@ -369,9 +369,9 @@
 "patch.project_name" = "Project name";
 "patch.replacement_file" = "Replacement File";
 "patch.replacement_required" = "Replacement file required";
-"patch.restore" = "Restore Originals";
-"patch.restore_confirm_title" = "Restore original files?";
-"patch.restored_message" = "The original files were restored.";
+"patch.restore" = "Restore Package";
+"patch.restore_confirm_title" = "Restore this package?";
+"patch.restored_message" = "The package was restored and original files were recovered.";
 "patch.rules" = "Rules";
 "patch.rules_count" = "%lld replacement rules";
 "patch.search" = "Search patches";
@@ -409,6 +409,10 @@
 "settings.supported" = "Supported";
 "settings.supported_range_summary" = "Verified: iOS 17.0–17.7.x, iOS 18.0–18.7.1, iOS 26.0–26.6.1, iOS 27.0 Developer Beta 1–4 and Public Beta 1–2.";
 "settings.supported_versions_footer" = "Only the exact builds listed above are enabled. Other iOS 27 builds are marked unsupported until verified.";
+"settings.appearance" = "Appearance";
+"settings.accent_color" = "Accent color";
+"settings.reset_color" = "Reset color";
+"settings.open_support" = "Open Discord support";
 "settings.title" = "Settings";
 "settings.token_footer" = "Available after exploit access succeeds.";
 "settings.unsupported" = "Unsupported";
@@ -497,3 +501,41 @@
 "wallpaper.title" = "Wallpaper Lab";
 "wallpaper.try_again" = "Check Again";
 "wallpaper.uuid_dynamic" = "Resolves com.apple.PosterBoard dynamically";
+
+
+/* VESPER Profile, startup, and navigation */
+"vesper.tab.aim" = "AIM";
+"vesper.tab.hologram" = "BODY / WEAPONS";
+"vesper.tab.skin_mod" = "SKIN MOD";
+"vesper.tab.compatibility" = "COMPATIBILITY";
+"vesper.tab.profile" = "PROFILE";
+"vesper.tab.developer" = "DEVELOPER";
+"vesper.profile.title" = "PROFILE";
+"vesper.profile.subtitle" = "MY ACCOUNT";
+"vesper.profile.license_time_left" = "LICENSE TIME LEFT";
+"vesper.profile.expires" = "EXPIRES %@";
+"vesper.profile.expiry_unreadable" = "EXPIRY DATE COULD NOT BE READ";
+"vesper.profile.no_expiry" = "NO EXPIRATION DATE";
+"vesper.profile.checking" = "CHECKING IN BACKGROUND";
+"vesper.profile.expiry_unavailable" = "EXPIRY INFO UNAVAILABLE";
+"vesper.profile.last_check" = "LAST CHECK %@";
+"vesper.profile.silent_check" = "SILENT CHECK: 5 SEC AFTER OPEN / RESUME";
+"vesper.time.days" = "%d d %d h %d m %d s remaining";
+"vesper.time.hours" = "%d h %d m %d s remaining";
+"vesper.time.minutes" = "%d m %d s remaining";
+"vesper.time.seconds" = "%d s remaining";
+"vesper.profile.access_key" = "ACCESS KEY";
+"vesper.profile.key_not_found" = "KEY NOT FOUND";
+"vesper.profile.key_saved" = "Stored securely on this device";
+"vesper.profile.owner_support" = "OWNER SUPPORT";
+"vesper.profile.contact_owner" = "Contact the owner if you have a problem";
+"vesper.profile.language" = "APP LANGUAGE";
+"vesper.profile.choose_language" = "Choose language";
+"vesper.profile.sign_out" = "SIGN OUT";
+"vesper.loading.title" = "LOADING VESPER";
+"vesper.loading.resources" = "DOWNLOAD RESOURCE FROM SERVER";
+"vesper.tab.more" = "MORE";
+"settings.more_subtitle" = "APP OPTIONS";
+"settings.more_detail" = "Color, language and support";
+"settings.rainbow" = "Rainbow RGB";
+"settings.rainbow_active" = "Rainbow colors are active";

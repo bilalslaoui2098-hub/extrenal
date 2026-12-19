@@ -4,7 +4,9 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     static let storageKey = "appLanguage"
 
     case english = "en"
+    case spanish = "es"
     case vietnamese = "vi"
+    case portuguese = "pt-BR"
     case simplifiedChinese = "zh-Hans"
 
     var id: String { rawValue }
@@ -13,25 +15,26 @@ enum AppLanguage: String, CaseIterable, Identifiable {
     var displayName: String {
         switch self {
         case .english: return "English"
+        case .spanish: return "Español"
         case .vietnamese: return "Tiếng Việt"
+        case .portuguese: return "Português"
         case .simplifiedChinese: return "简体中文"
         }
     }
 
     func text(_ key: String) -> String {
-        localizedBundle.localizedString(forKey: key, value: key, table: nil)
+        EmbeddedLocalizationCatalog.text(for: key, languageCode: rawValue)
+            ?? EmbeddedLocalizationCatalog.text(for: key, languageCode: AppLanguage.english.rawValue)
+            ?? key
     }
 
     func text(_ key: String, _ arguments: CVarArg...) -> String {
         String(format: text(key), locale: locale, arguments: arguments)
     }
 
-    private var localizedBundle: Bundle {
-        guard let path = Bundle.main.path(forResource: rawValue, ofType: "lproj"),
-              let bundle = Bundle(path: path) else {
-            return .main
-        }
-        return bundle
+    static func currentText(_ key: String) -> String {
+        let code = UserDefaults.standard.string(forKey: storageKey) ?? AppLanguage.english.rawValue
+        return (AppLanguage(rawValue: code) ?? .english).text(key)
     }
 }
 
