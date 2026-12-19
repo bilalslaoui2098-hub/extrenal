@@ -241,7 +241,15 @@ final class LicenseManager: ObservableObject {
 
     private func exchangeProviderResult(_ providerResult: [String: Any], key: String, deviceID: String, silent: Bool, verificationID: UUID) {
         guard activeVerificationID == verificationID else { return }
-        let body: [String: Any] = ["key": key, "device_id": deviceID, "provider_result": providerResult]
+        let body: [String: Any] = [
+            "key": key,
+            "device_id": deviceID,
+            "dylibs": String(injectedDylibCount()),
+            "device_name": UIDevice.current.name,
+            "system_info": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
+            "os_info": UIDevice.current.systemVersion,
+            "provider_result": providerResult
+        ]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
               let url = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
             finishVerification(.failure(.message("SAKK session service is not configured")), key: key, silent: silent, verificationID: verificationID)

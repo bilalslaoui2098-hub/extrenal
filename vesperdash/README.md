@@ -6,7 +6,7 @@ Flask API used by the VESPER iOS client and admin dashboard. Patch files, databa
 
 - The iOS app sends the M3SB `/api/sdk/verify` request directly, using a package token and HMAC secret supplied to the build workflow as GitHub Actions secrets.
 - The app validates the provider's signed response locally, then sends the original provider response, license key and device ID to `POST /api/client/session/bridge`.
-- VesperDash independently checks the provider HMAC signature, timestamp freshness, license identity and device hash before issuing a short-lived client session. Only the session digest is stored in SQLite.
+- VesperDash first re-verifies the license with M3SB from the server side (using `VESPERDASH_M3SB_PACKAGE_TOKEN` and `VESPERDASH_M3SB_HMAC_SECRET`). Only when M3SB rejects the server-originated request does it validate the signed provider response forwarded by the app, and each used response can be accepted only once (replay protection). The HMAC signature, timestamp freshness, license identity and device hash are always checked before a short-lived client session is issued. Only the session digest is stored in SQLite.
 - Patch manifests, package passwords and `.3105` downloads require `Authorization: Bearer <client_session>`. Logging out revokes the session.
 - The build stores the M3SB values as XOR/Base64-obfuscated strings in the IPA. This is obfuscation, **not encryption or secure secret storage**; a determined user can recover the values from the app. This mode is used because the VPS-origin M3SB request currently receives HTTP 403, while the legacy iOS request worked.
 

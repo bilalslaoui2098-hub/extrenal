@@ -75,6 +75,9 @@ def _initialize_database(conn):
     conn.execute("""CREATE TABLE IF NOT EXISTS client_sessions (
         token_hash TEXT PRIMARY KEY, license_hash TEXT NOT NULL, device_hash TEXT NOT NULL, expires_at INTEGER NOT NULL
     )""")
+    conn.execute("""CREATE TABLE IF NOT EXISTS provider_proofs (
+        proof_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL
+    )""")
     client_session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(client_sessions)")}
     if "device_hash" not in client_session_columns:
         conn.execute("ALTER TABLE client_sessions ADD COLUMN device_hash TEXT NOT NULL DEFAULT ''")
@@ -636,6 +639,25 @@ def create_client_session():
     return _issue_client_session(result, key, device_id)
 
 
+def _remember_provider_proof(signature):
+    """Remember a verified provider proof so a captured response cannot be replayed."""
+    if not isinstance(signature, str) or not signature:
+        return False
+    digest = hashlib.sha256(signature.encode()).hexdigest()
+    now = int(time.time())
+    conn = db()
+    try:
+        conn.execute("DELETE FROM provider_proofs WHERE expires_at<=?", (now,))
+        existing = conn.execute("SELECT expires_at FROM provider_proofs WHERE proof_hash=?", (digest,)).fetchone()
+        if existing and int(existing["expires_at"]) > now:
+            return False
+        conn.execute("INSERT OR REPLACE INTO provider_proofs(proof_hash, expires_at) VALUES(?,?)", (digest, now + 600))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
+
+
 def _issue_client_session(result, key, device_id):
     status = str(result.get("status", "")).strip().lower()
     rejected_statuses = {"expired", "banned", "revoked", "invalid", "inactive", "not_found", "notfound", "license_invalid"}
@@ -701,7 +723,34 @@ def exchange_m3sb_result_for_client_session():
     key = str(body.get("key", "")).strip()
     device_id = str(body.get("device_id", "")).strip()
     result = body.get("provider_result")
-    if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128 or not isinstance(result, dict):
+    if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128:
+        return jsonify(valid=False, message="key, device identifier or provider response is invalid"), 400
+    device_hash = hashlib.sha256(device_id.encode()).hexdigest()
+
+    # Verify with M3SB from the server first. The HMAC secret shipped in the
+    # app can be extracted, so a signed result sent by the client is not a
+    # trust anchor by itself. The forwarded proof is accepted only when the
+    # provider rejects the server-originated request.
+    server_result = None
+    try:
+        server_result = _verify_license_with_m3sb(key, device_id, body)
+    except LicenseProviderHTTPError:
+        server_result = None
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError, RuntimeError, json.JSONDecodeError):
+        server_result = None
+    if server_result is not None:
+        if server_result.get("valid") is not True:
+            return jsonify(
+                valid=False,
+                status=str(server_result.get("status", "invalid"))[:80],
+                message=str(server_result.get("message", "license is not active"))[:180],
+            ), 403
+        trust_error = _m3sb_response_trust_error(server_result, key, device_hash)
+        if trust_error:
+            return jsonify(valid=False, status=trust_error, message="license response could not be verified"), 502
+        return _issue_client_session(server_result, key, device_id)
+
+    if not isinstance(result, dict):
         return jsonify(valid=False, message="key, device identifier or provider response is invalid"), 400
     if result.get("valid") is not True:
         return jsonify(
@@ -709,7 +758,6 @@ def exchange_m3sb_result_for_client_session():
             status=str(result.get("status", "invalid"))[:80],
             message=str(result.get("message", "license is not active"))[:180],
         ), 403
-    device_hash = hashlib.sha256(device_id.encode()).hexdigest()
     trust_error = _m3sb_response_trust_error(result, key, device_hash)
     if trust_error:
         messages = {
@@ -721,6 +769,8 @@ def exchange_m3sb_result_for_client_session():
             "device_identity_mismatch": "signed device identity does not match this device",
         }
         return jsonify(valid=False, status=trust_error, message=messages[trust_error]), 403
+    if not _remember_provider_proof(result.get("sig_v2")):
+        return jsonify(valid=False, status="proof_replayed", message="M3SB response was already used; request a new verification"), 403
     return _issue_client_session(result, key, device_id)
 
 
