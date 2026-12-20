@@ -111,6 +111,23 @@ struct LicenseActivationView: View {
                 .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: glow)
         }
         .frame(height: 196)
+        .overlay {
+            Image("VSPCharacter")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 142, height: 142)
+                .shadow(color: violet.opacity(0.62), radius: 14, y: 8)
+                .rotation3DEffect(
+                    .degrees(entered ? 0 : 16),
+                    axis: (x: 0.12, y: 1, z: 0),
+                    perspective: 0.72
+                )
+                .scaleEffect(entered ? 1 : 0.72)
+                .opacity(entered ? 1 : 0)
+                .offset(x: 78, y: 40)
+                .animation(.spring(response: 0.78, dampingFraction: 0.76), value: entered)
+                .accessibilityHidden(true)
+        }
         .accessibilityHidden(true)
     }
 
@@ -240,6 +257,11 @@ struct LicenseActivationView: View {
         )
         .shadow(color: Color.black.opacity(0.60), radius: 26, y: 14)
         .shadow(color: violet.opacity(0.22), radius: 26, y: 4)
+        .rotation3DEffect(
+            .degrees(entered ? 0 : -10),
+            axis: (x: 1, y: 0, z: 0),
+            perspective: 0.78
+        )
         .modifier(VesperNeonShake(animatableData: shake))
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: manager.message)
     }
