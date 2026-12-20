@@ -17,11 +17,12 @@ struct ThreeOneOSFiveApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        VesperSecurity.install()
         setupLogCapture()
         // Bundle name, executable name, display name and icon may differ after
         // signing/repackaging; do not block or terminate the app for that.
         _identityViolation = State(initialValue: false)
-        log("app: SAKK EXTERNAL launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
+        log("app: VESPER launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
         SandboxAccess.prepare()
     }
 
@@ -294,22 +295,22 @@ class AppState: ObservableObject {
 private struct WelcomeView: View {
     var body: some View {
         ZStack {
-            AnimatedHyperBackdrop().ignoresSafeArea()
+            VesperBackdrop().ignoresSafeArea()
             VStack(spacing: 16) {
-                Image("SAKKExternalLogo")
+                Image("VesperLogo")
                     .resizable()
-                    .scaledToFit()
-                    .frame(height: 112)
-                    .clipShape(Circle())
-                    .overlay(Circle().stroke(AppTheme.accent.opacity(0.7), lineWidth: 1))
-                Text("WELCOME TO SAKK EXTERNAL")
+                    .scaledToFill()
+                    .frame(width: 104, height: 104)
+                    .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(AppTheme.accent.opacity(0.7), lineWidth: 1.5))
+                Text("WELCOME TO VESPER")
                     .font(.system(size: 20, weight: .black, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(.white)
+                    .tracking(1.4)
+                    .foregroundStyle(AppTheme.paper)
                     .multilineTextAlignment(.center)
             }
             .padding(28)
-            .background(.ultraThinMaterial.opacity(0.72), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+            .background(AppTheme.referenceCard.opacity(0.94), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.42), lineWidth: 1))
             .padding(24)
         }

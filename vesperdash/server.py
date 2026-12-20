@@ -203,7 +203,7 @@ def default_settings(tenant="vesper"):
         "app_name": "VESPER",
         "developer_name": "Yagami",
         "developer_subtitle": "VESPER Developer",
-        "channel_name": "SAKK EXTERNAL Discord Server",
+        "channel_name": "VESPER Discord Server",
         "channel_handle": "Discord",
         "channel_url": "https://discord.gg/VqkjH4pJv",
         "owner_name": "VESPER Owner",

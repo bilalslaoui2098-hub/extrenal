@@ -1,62 +1,23 @@
 import SwiftUI
 
+/// VESPER design system: dark charcoal overlay panels with warm amber controls.
 enum AppTheme {
-    static let redKey = "appAccentRed"
-    static let greenKey = "appAccentGreen"
-    static let blueKey = "appAccentBlue"
-    static let rainbowKey = "appRainbowEnabled"
-    static let defaultChannel = 255.0
-    static var rainbowHue = 0.0
-
-    private static func channel(_ key: String, fallback: Double) -> Double {
-        let value = UserDefaults.standard.object(forKey: key) as? Double ?? fallback
-        return min(255, max(0, value)) / 255
-    }
-
-    private static var accentRGB: (Double, Double, Double) {
-        if UserDefaults.standard.bool(forKey: rainbowKey) {
-            let hue = rainbowHue * 6
-            let sector = Int(hue) % 6
-            let fraction = hue - floor(hue)
-            let q = 1 - fraction
-            switch sector {
-            case 0: return (1, fraction, 0)
-            case 1: return (q, 1, 0)
-            case 2: return (0, 1, fraction)
-            case 3: return (0, q, 1)
-            case 4: return (fraction, 0, 1)
-            default: return (1, 0, q)
-            }
-        }
-        return (
-            channel(redKey, fallback: defaultChannel),
-            channel(greenKey, fallback: defaultChannel),
-            channel(blueKey, fallback: defaultChannel)
-        )
-    }
-
-    static var accent: Color {
-        let c = accentRGB
-        return Color(red: c.0, green: c.1, blue: c.2)
-    }
-    static var secondaryAccent: Color {
-        let c = accentRGB
-        return Color(red: min(1, c.0 * 0.78 + 0.22), green: min(1, c.1 * 0.78 + 0.22), blue: min(1, c.2 * 0.78 + 0.22))
-    }
-    static var pageBackground: Color {
-        let c = accentRGB
-        return Color(red: c.0 * 0.012, green: c.1 * 0.012, blue: c.2 * 0.012)
-    }
-    static var consoleBackground: Color {
-        let c = accentRGB
-        return Color(red: c.0 * 0.025, green: c.1 * 0.025, blue: c.2 * 0.025)
-    }
-    static var referenceCard: Color {
-        let c = accentRGB
-        return Color(red: c.0 * 0.07, green: c.1 * 0.07, blue: c.2 * 0.07)
-    }
-    static let paper = Color(red: 0.94, green: 0.97, blue: 1.00)
-    static let ink = Color(red: 0.015, green: 0.035, blue: 0.10)
+    static let accent = Color(red: 0.80, green: 0.52, blue: 0.26)
+    static let secondaryAccent = Color(red: 0.93, green: 0.66, blue: 0.38)
+    static let accentDeep = Color(red: 0.55, green: 0.33, blue: 0.14)
+    static let pageBackground = Color(red: 0.035, green: 0.035, blue: 0.043)
+    static let consoleBackground = Color(red: 0.055, green: 0.055, blue: 0.066)
+    static let referenceCard = Color(red: 0.086, green: 0.086, blue: 0.100)
+    static let cardElevated = Color(red: 0.125, green: 0.125, blue: 0.143)
+    static let rowBackground = Color(red: 0.065, green: 0.065, blue: 0.076)
+    static let toggleOff = Color(red: 0.19, green: 0.19, blue: 0.215)
+    static let border = Color.white.opacity(0.08)
+    static let borderStrong = Color.white.opacity(0.16)
+    static let muted = Color.white.opacity(0.52)
+    static let paper = Color(red: 0.965, green: 0.965, blue: 0.975)
+    static let ink = Color(red: 0.05, green: 0.045, blue: 0.04)
+    static let danger = Color(red: 0.86, green: 0.36, blue: 0.33)
+    static let success = Color(red: 0.45, green: 0.84, blue: 0.56)
     static let pageInset: CGFloat = 16
     static let rowIconSize: CGFloat = 17
     static let rowIconFrame: CGFloat = 28
@@ -68,6 +29,251 @@ enum AppTheme {
     static let selectionIconSize: CGFloat = 18
 }
 
+/// Lightweight static backdrop (no continuous timers or canvas loops).
+struct VesperBackdrop: View {
+    var body: some View {
+        ZStack {
+            AppTheme.pageBackground
+            LinearGradient(
+                colors: [
+                    Color(red: 0.12, green: 0.075, blue: 0.035).opacity(0.55),
+                    AppTheme.pageBackground.opacity(0.2),
+                    AppTheme.pageBackground
+                ],
+                startPoint: .topTrailing,
+                endPoint: .bottomLeading
+            )
+            RadialGradient(
+                colors: [AppTheme.accent.opacity(0.10), .clear],
+                center: .topTrailing,
+                startRadius: 10,
+                endRadius: 300
+            )
+        }
+    }
+}
+
+/// Amber pill switch that matches the reference overlay panels.
+struct VesperToggleStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        ZStack(alignment: configuration.isOn ? .trailing : .leading) {
+            Capsule(style: .continuous)
+                .fill(configuration.isOn ? AppTheme.accent : AppTheme.toggleOff)
+                .frame(width: 46, height: 26)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(
+                            configuration.isOn ? AppTheme.secondaryAccent.opacity(0.65) : AppTheme.border,
+                            lineWidth: 1
+                        )
+                )
+            Circle()
+                .fill(Color.white)
+                .frame(width: 20, height: 20)
+                .padding(3)
+                .shadow(color: Color.black.opacity(0.30), radius: 2, x: 0, y: 1)
+        }
+        .contentShape(Capsule(style: .continuous))
+        .onTapGesture {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.80)) {
+                configuration.isOn.toggle()
+            }
+        }
+        .accessibilityAddTraits(configuration.isOn ? .isSelected : [])
+    }
+}
+
+/// Small rounded icon tile used in panel headers.
+struct VesperIconTile: View {
+    let icon: String
+    var size: CGFloat = 38
+
+    var body: some View {
+        Image(systemName: icon)
+            .font(.system(size: size * 0.42, weight: .bold))
+            .foregroundStyle(AppTheme.secondaryAccent)
+            .frame(width: size, height: size)
+            .background(
+                LinearGradient(
+                    colors: [AppTheme.accent.opacity(0.34), AppTheme.accentDeep.opacity(0.30)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                ),
+                in: RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                    .stroke(AppTheme.accent.opacity(0.35), lineWidth: 1)
+            )
+            .accessibilityHidden(true)
+    }
+}
+
+struct VesperCardHeader: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VesperIconTile(icon: icon)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 15, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                Text(subtitle)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(AppTheme.muted)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.82)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 12)
+    }
+}
+
+/// Rounded panel with an icon/title/subtitle header and a divider.
+struct VesperCard<Content: View>: View {
+    let icon: String
+    let title: String
+    let subtitle: String
+    let content: Content
+
+    init(icon: String, title: String, subtitle: String, @ViewBuilder content: () -> Content) {
+        self.icon = icon
+        self.title = title
+        self.subtitle = subtitle
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VesperCardHeader(icon: icon, title: title, subtitle: subtitle)
+            Rectangle()
+                .fill(AppTheme.border)
+                .frame(height: 1)
+            content
+        }
+        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .stroke(AppTheme.border, lineWidth: 1)
+        )
+    }
+}
+
+/// Large page title with a muted subtitle, as in the reference overlay.
+struct VesperPageHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.paper)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
+            Text(subtitle)
+                .font(.system(size: 13, weight: .medium, design: .rounded))
+                .foregroundStyle(AppTheme.muted)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.top, 4)
+    }
+}
+
+/// Standard list row used inside VesperCard.
+struct VesperRow<Trailing: View>: View {
+    let title: String
+    var subtitle: String? = nil
+    var isHighlighted: Bool = false
+    let trailing: () -> Trailing
+
+    init(
+        title: String,
+        subtitle: String? = nil,
+        isHighlighted: Bool = false,
+        @ViewBuilder trailing: @escaping () -> Trailing
+    ) {
+        self.title = title
+        self.subtitle = subtitle
+        self.isHighlighted = isHighlighted
+        self.trailing = trailing
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppTheme.paper)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+                if let subtitle, !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(isHighlighted ? AppTheme.secondaryAccent : AppTheme.muted)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+                }
+            }
+            Spacer(minLength: 8)
+            trailing()
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
+        .background(isHighlighted ? AppTheme.cardElevated.opacity(0.72) : Color.clear)
+        .overlay(alignment: .leading) {
+            if isHighlighted {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(AppTheme.accent)
+                    .frame(width: 3)
+                    .padding(.vertical, 9)
+            }
+        }
+    }
+}
+
+/// Compact amber capsule switch used by rows that run an async action.
+struct VesperSwitchGlyph: View {
+    let isOn: Bool
+    var isBusy: Bool = false
+
+    var body: some View {
+        ZStack(alignment: isOn ? .trailing : .leading) {
+            Capsule(style: .continuous)
+                .fill(isOn ? AppTheme.accent : AppTheme.toggleOff)
+                .frame(width: 46, height: 26)
+                .overlay(
+                    Capsule(style: .continuous)
+                        .stroke(isOn ? AppTheme.secondaryAccent.opacity(0.65) : AppTheme.border, lineWidth: 1)
+                )
+            if isBusy {
+                ProgressView()
+                    .scaleEffect(0.62)
+                    .tint(.white)
+                    .frame(width: 20, height: 20)
+                    .padding(3)
+            } else {
+                Circle()
+                    .fill(Color.white)
+                    .frame(width: 20, height: 20)
+                    .padding(3)
+                    .shadow(color: Color.black.opacity(0.30), radius: 2, x: 0, y: 1)
+            }
+        }
+        .animation(.spring(response: 0.30, dampingFraction: 0.80), value: isOn)
+        .accessibilityHidden(true)
+    }
+}
+
 struct AppRowIcon: View {
     let systemName: String
     var tint: Color = AppTheme.accent
@@ -77,7 +283,7 @@ struct AppRowIcon: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(tint.opacity(0.12))
+                .fill(tint.opacity(0.14))
             Image(systemName: systemName)
                 .font(.system(size: symbolSize, weight: .medium))
                 .foregroundStyle(tint)
@@ -134,8 +340,8 @@ struct AppLogo: View {
 
     var body: some View {
         Group {
-            if let icon = UIImage(named: "SAKKExternalLogo")
-                ?? UIImage(named: "SAKKExternalLogo")
+            if let icon = UIImage(named: "VesperLogo")
+                ?? UIImage(named: "VesperEmblem")
                 ?? UIImage(named: "AppIcon60x60")
                 ?? Bundle.main.path(forResource: "AppIcon60x60@2x", ofType: "png").flatMap(UIImage.init(contentsOfFile:))
                 ?? UIImage(named: "AppIcon") {

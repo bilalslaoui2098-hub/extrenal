@@ -7,9 +7,6 @@ struct ContentView: View {
     @Environment(\.appLanguage) private var appLanguage
     @EnvironmentObject private var appState: AppState
     @EnvironmentObject private var licenseManager: LicenseManager
-    @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
-    @State private var profileKeyText = ""
-    @State private var isProfileKeyVisible = false
     @State private var remoteSyncTask: Task<Void, Never>?
     @State private var fileSafety: [String: Bool] = [:]
     @StateObject private var patchStore = PatchProjectStore()
@@ -21,8 +18,6 @@ struct ContentView: View {
     @State private var aimActivationNoticeID = UUID()
     @State private var selectedAppTab = 0
     @State private var tabContentOpacity = 1.0
-    @State private var rainbowTick = 0
-    @AppStorage(AppTheme.rainbowKey) private var rainbowEnabled = false
     @AppStorage("vesper.selectedPatchGame") private var selectedPatchGame = "normal"
     @AppStorage("vesper.selectedBodyWeaponsCategory") private var selectedBodyWeaponsCategory = "body"
     @AppStorage("keepPatchesActiveAfterExit") private var keepPatchesActiveAfterExit = true
@@ -57,13 +52,13 @@ struct ContentView: View {
         TabView(selection: $selectedAppTab) {
             appTab(title: appLanguage.text("vesper.tab.aim"), tabTitle: appLanguage.text("vesper.tab.aim"), icon: "scope") { aimTab }
                 .tag(0)
-            appTab(title: appLanguage.text("vesper.tab.hologram"), tabTitle: "HOLOGRAM", icon: "cube.transparent") { bodyWeaponsTab }
+            appTab(title: appLanguage.text("vesper.tab.hologram"), tabTitle: appLanguage.text("vesper.tab.hologram"), icon: "square.stack.3d.up") { bodyWeaponsTab }
                 .tag(1)
             appTab(title: appLanguage.text("vesper.tab.skin_mod"), tabTitle: appLanguage.text("vesper.tab.skin_mod"), icon: "sparkles") { skinModTab }
                 .tag(2)
             appTab(title: appLanguage.text("vesper.tab.compatibility"), tabTitle: appLanguage.text("vesper.tab.compatibility"), icon: "iphone") { supportedDeviceTab }
                 .tag(3)
-            appTab(title: appLanguage.text("vesper.tab.more"), tabTitle: appLanguage.text("vesper.tab.more"), icon: "ellipsis.circle") { moreTab }
+            appTab(title: appLanguage.text("vesper.tab.profile"), tabTitle: appLanguage.text("vesper.tab.profile"), icon: "person.crop.circle") { moreTab }
                 .tag(4)
         }
         .preferredColorScheme(.dark)
@@ -83,11 +78,6 @@ struct ContentView: View {
             syncPatchStates()
             patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
             startRemoteStateChecks()
-        }
-        .onReceive(Timer.publish(every: 0.08, on: .main, in: .common).autoconnect()) { date in
-            guard rainbowEnabled else { return }
-            AppTheme.rainbowHue = date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 7) / 7
-            rainbowTick &+= 1
         }
         .onChange(of: patchStore.isBusy) { isBusy in
             if !isBusy { syncPatchStates() }
@@ -128,7 +118,7 @@ struct ContentView: View {
         guard remoteSyncTask == nil else { return }
         remoteSyncTask = Task { @MainActor in
             while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(20))
+                try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { return }
                 guard scenePhase == .active, !patchOperationBusy else { continue }
                 patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
@@ -160,19 +150,19 @@ struct ContentView: View {
     private func appTab<Content: View>(title: String, tabTitle: String, icon: String, @ViewBuilder content: () -> Content) -> some View {
         NavigationStack {
             ZStack {
-                AnimatedHyperBackdrop().ignoresSafeArea()
+                VesperBackdrop().ignoresSafeArea()
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 16) {
-                        brandHeader
                         content()
                     }
                     .padding(.horizontal, 16)
-                    .padding(.top, 14)
+                    .padding(.top, 12)
                     .padding(.bottom, 28)
                 }
             }
             .navigationTitle(Text(verbatim: title))
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar(.hidden, for: .navigationBar)
         }
         .tabItem {
             Label {
@@ -187,8 +177,8 @@ struct ContentView: View {
     private var aimTab: some View {
         VStack(spacing: 16) {
             gameIntro(
-                title: "AIM",
-                subtitle: "ONLINE AIM PATCHES",
+                title: "Aimbot",
+                subtitle: "External aim assistance and lag control.",
                 icon: "scope",
                 status: selectedAimPatchIsActive ? "ACTIVATED" : nil
             )
@@ -196,12 +186,12 @@ struct ContentView: View {
                 Label("AIM HEAD ACTIVATED", systemImage: "checkmark.circle.fill")
                     .font(.system(size: 11, weight: .black, design: .rounded))
                     .tracking(0.7)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(AppTheme.success)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 11)
-                    .background(Color.green.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(Color.green.opacity(0.42), lineWidth: 1))
+                    .background(AppTheme.success.opacity(0.12), in: Capsule())
+                    .overlay(Capsule().stroke(AppTheme.success.opacity(0.42), lineWidth: 1))
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             patchGameSelector
@@ -217,7 +207,7 @@ struct ContentView: View {
 
     private var bodyWeaponsTab: some View {
         VStack(spacing: 16) {
-            gameIntro(title: "BODY / WEAPONS", subtitle: "ONLINE BODY & WEAPONS PATCHES", icon: "square.stack.3d.up")
+            gameIntro(title: "Body / Weapons", subtitle: "Body and weapons patch controls.", icon: "square.stack.3d.up")
             patchGameSelector
             bodyWeaponsCategorySelector
             patchOptions(
@@ -265,7 +255,7 @@ struct ContentView: View {
 
     private var skinModTab: some View {
         VStack(spacing: 16) {
-            gameIntro(title: "SKIN MOD", subtitle: "ONLINE SKIN PATCHES", icon: "sparkles")
+            gameIntro(title: "Skin Mod", subtitle: "Online skin patches.", icon: "sparkles")
             patchGameSelector
             patchOptions(files: [], category: "skin", sectionTitle: selectedPatchGameTitle, targetTitle: selectedPatchTargetTitle, targetBundleID: selectedPatchBundleID)
         }
@@ -304,466 +294,86 @@ struct ContentView: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
-    private var fileStatusTab: some View {
-        VStack(spacing: 16) {
-            gameIntro(title: "FILE STATUS", subtitle: "ONLINE STATUS CENTER", icon: "doc.badge.gearshape")
-            fileStatusPanel
-        }
-    }
-
-    private var fileStatusPanel: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                panelTitle("PATCH FILES", icon: "checkmark.shield.fill")
-                Spacer()
-                Text("SAKK EXTERNAL")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .foregroundStyle(AppTheme.secondaryAccent)
-            }
-
-            HStack(spacing: 12) {
-                Image(systemName: keepPatchesActiveAfterExit ? "lock.shield.fill" : "lock.open")
-                    .foregroundStyle(keepPatchesActiveAfterExit ? AppTheme.secondaryAccent : AppTheme.paper.opacity(0.55))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("KEEP PATCH ACTIVE AFTER EXIT")
-                        .font(.system(size: 11, weight: .black, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                    Text("OFF only manually — no automatic restore when leaving the app")
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.55))
-                }
-                Spacer()
-                Toggle("", isOn: $keepPatchesActiveAfterExit)
-                    .labelsHidden()
-                    .tint(AppTheme.secondaryAccent)
-            }
-            .padding(12)
-            .background(AppTheme.ink.opacity(0.55), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-
-            if patchStore.remoteEntries.isEmpty {
-                Text("NO FILES AVAILABLE")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
-                    .foregroundStyle(AppTheme.paper.opacity(0.5))
-                    .padding(.vertical, 14)
-            } else {
-                ForEach(patchStore.remoteEntries.filter { $0.bundle_id == "com.dts.freefireth" }.sorted { first, second in
-                    if first.normalizedCategory != second.normalizedCategory { return first.normalizedCategory < second.normalizedCategory }
-                    if first.game != second.game { return first.game < second.game }
-                    if first.normalizedOrder != second.normalizedOrder { return first.normalizedOrder < second.normalizedOrder }
-                    return first.name.localizedCaseInsensitiveCompare(second.name) == .orderedAscending
-                }) { remote in
-                    HStack(spacing: 12) {
-                        if let imageURL = VesperDashRemoteSync.validImageURL(for: remote) {
-                            AsyncImage(url: imageURL) { phase in
-                                if let image = phase.image { image.resizable().scaledToFill() }
-                                else if phase.error != nil { Image(systemName: "doc.fill").foregroundStyle(AppTheme.accent) }
-                                else { ProgressView().tint(AppTheme.secondaryAccent) }
-                            }
-                            .frame(width: 44, height: 44)
-                            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
-                        } else {
-                            Image(systemName: "doc.fill")
-                                .foregroundStyle(AppTheme.secondaryAccent)
-                                .frame(width: 44, height: 44)
-                        }
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(remote.name)
-                                .font(.system(size: 14, weight: .bold, design: .rounded))
-                                .foregroundStyle(AppTheme.paper)
-                            Text("#\(remote.normalizedOrder) • \(remote.normalizedCategory.uppercased()) • \(remote.game.uppercased())")
-                                .font(.system(size: 9, weight: .bold, design: .rounded))
-                                .foregroundStyle(AppTheme.secondaryAccent)
-                        }
-                        Spacer()
-                        Text(remote.normalizedStatus)
-                            .font(.system(size: 10, weight: .black, design: .rounded))
-                            .foregroundStyle(AppTheme.paper)
-                            .multilineTextAlignment(.trailing)
-                            .lineLimit(3)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 7)
-                            .background(AppTheme.ink.opacity(0.7), in: Capsule())
-                    }
-                    .padding(.vertical, 8)
-                    Divider().overlay(AppTheme.paper.opacity(0.1))
-                }
-            }
-
-            Text("STATUS IS MANAGED BY SAKK EXTERNAL")
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(AppTheme.paper.opacity(0.52))
-                .padding(.top, 5)
-        }
-        .padding(16)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.25), lineWidth: 1))
-    }
-
-    private var developerTab: some View {
-        VStack(spacing: 16) {
-            developerCard
-            tiktokCard
-            telegramCard
-            ownerCard
-        }
-    }
-
     private var moreTab: some View {
-        VStack(spacing: 16) {
-            gameIntro(title: appLanguage.text("vesper.tab.more"), subtitle: appLanguage.text("settings.more_subtitle"), icon: "ellipsis.circle")
-            moreLink(title: appLanguage.text("vesper.tab.profile"), subtitle: appLanguage.text("vesper.profile.subtitle"), icon: "person.crop.circle") {
-                ScrollView(showsIndicators: false) { profileTab.padding(.horizontal, 16).padding(.vertical, 14) }
-                    .background(AppTheme.pageBackground.ignoresSafeArea())
-                    .navigationTitle(appLanguage.text("vesper.tab.profile"))
-            }
-            moreLink(title: appLanguage.text("vesper.tab.developer"), subtitle: "SAKK EXTERNAL", icon: "hammer.circle") {
-                ScrollView(showsIndicators: false) { developerTab.padding(.horizontal, 16).padding(.vertical, 14) }
-                    .background(AppTheme.pageBackground.ignoresSafeArea())
-                    .navigationTitle(appLanguage.text("vesper.tab.developer"))
-            }
-            moreLink(title: appLanguage.text("settings.title"), subtitle: appLanguage.text("settings.more_detail"), icon: "gearshape.fill") {
-                SettingsView()
-            }
-        }
-    }
-
-    private func moreLink<Destination: View>(title: String, subtitle: String, icon: String, @ViewBuilder destination: @escaping () -> Destination) -> some View {
-        NavigationLink(destination: destination) {
-            HStack(spacing: 14) {
-                Image(systemName: icon)
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(AppTheme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title).font(.system(size: 15, weight: .black, design: .rounded)).foregroundStyle(AppTheme.paper)
-                    Text(subtitle).font(.system(size: 11, weight: .medium, design: .rounded)).foregroundStyle(AppTheme.paper.opacity(0.62))
-                }
-                Spacer()
-                Image(systemName: "chevron.right").foregroundStyle(AppTheme.accent)
-            }
-            .padding(16)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.3), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var profileTab: some View {
-        VStack(spacing: 16) {
-            gameIntro(title: appLanguage.text("vesper.profile.title"), subtitle: appLanguage.text("vesper.profile.subtitle"), icon: "person.crop.circle")
-            licenseStatusCard
-            profileKeyCard
-            profileSupportCard
-            profileLanguageCard
-            profileSignOutButton
-        }
-        .onAppear(perform: refreshProfileKey)
-        .onChange(of: licenseManager.isActive) { _ in refreshProfileKey() }
-        .onDisappear { isProfileKeyVisible = false }
-    }
-
-    private var licenseStatusCard: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "clock.badge.checkmark")
-                .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(AppTheme.accent)
-                .frame(width: 42, height: 42)
-                .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            VStack(alignment: .leading, spacing: 5) {
-                Text(appLanguage.text("vesper.profile.license_time_left"))
-                    .font(.system(size: 10, weight: .black, design: .rounded))
-                    .tracking(1)
-                    .foregroundStyle(AppTheme.secondaryAccent)
-                if let expiry = licenseManager.expirationDate {
-                    TimelineView(.periodic(from: Date(), by: 1)) { timeline in
-                        Text(licenseTimeRemaining(until: expiry, now: timeline.date))
-                            .font(.system(size: 14, weight: .bold, design: .rounded))
-                            .monospacedDigit()
-                            .foregroundStyle(AppTheme.paper)
-                    }
-                    Text(appLanguage.text("vesper.profile.expires", expiry.formatted(date: .abbreviated, time: .shortened)))
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.56))
-                } else if licenseManager.hasExpiryInformation && licenseManager.expiryDateWasProvided {
-                    Text(appLanguage.text("vesper.profile.expiry_unreadable"))
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.72))
-                } else if licenseManager.hasExpiryInformation {
-                    Text(appLanguage.text("vesper.profile.no_expiry"))
-                        .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                } else {
-                    Text(appLanguage.text(licenseManager.isBusy ? "vesper.profile.checking" : "vesper.profile.expiry_unavailable"))
-                        .font(.system(size: 11, weight: .semibold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.72))
-                }
-                if let lastCheck = licenseManager.lastCheckAttemptAt {
-                    Text(appLanguage.text("vesper.profile.last_check", lastCheck.formatted(date: .abbreviated, time: .standard)))
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.56))
-                } else {
-                    Text(appLanguage.text("vesper.profile.silent_check"))
-                        .font(.system(size: 9, weight: .medium, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.56))
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(14)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.28), lineWidth: 1))
-    }
-
-    private func licenseTimeRemaining(until expiry: Date, now: Date) -> String {
-        let seconds = Int(expiry.timeIntervalSince(now))
-        guard seconds > 0 else { return "EXPIRED" }
-        let days = seconds / 86_400
-        let hours = (seconds % 86_400) / 3_600
-        let minutes = (seconds % 3_600) / 60
-        let remainingSeconds = seconds % 60
-        if days > 0 { return appLanguage.text("vesper.time.days", days, hours, minutes, remainingSeconds) }
-        if hours > 0 { return appLanguage.text("vesper.time.hours", hours, minutes, remainingSeconds) }
-        if minutes > 0 { return appLanguage.text("vesper.time.minutes", minutes, remainingSeconds) }
-        return appLanguage.text("vesper.time.seconds", remainingSeconds)
-    }
-
-    private var profileKeyCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            panelTitle(appLanguage.text("vesper.profile.access_key"), icon: "key.fill")
-            HStack(spacing: 10) {
-                Text(profileKeyText.isEmpty ? appLanguage.text("vesper.profile.key_not_found") : (isProfileKeyVisible ? profileKeyText : String(repeating: "•", count: max(8, min(profileKeyText.count, 24)))))
-                    .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(AppTheme.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.55)
-                Spacer(minLength: 4)
-                Button {
-                    isProfileKeyVisible.toggle()
-                } label: {
-                    Image(systemName: isProfileKeyVisible ? "eye.slash.fill" : "eye.fill")
-                        .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(AppTheme.accent)
-                        .frame(width: 36, height: 36)
-                        .background(AppTheme.ink, in: Circle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(isProfileKeyVisible ? "Hide access key" : "Show access key")
-            }
-            Text(appLanguage.text("vesper.profile.key_saved"))
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(AppTheme.paper.opacity(0.58))
-        }
-        .padding(16)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.25), lineWidth: 1))
-    }
-
-    private var profileSupportCard: some View {
-        Button {
-            guard let url = URL(string: "https://discord.gg/VqkjH4pJv") else { return }
-            UIApplication.shared.open(url)
-        } label: {
-            HStack(spacing: 13) {
-                Image(systemName: "questionmark.bubble.fill")
-                    .font(.system(size: 19, weight: .bold))
-                    .foregroundStyle(AppTheme.ink)
-                    .frame(width: 44, height: 44)
-                    .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(appLanguage.text("vesper.profile.owner_support"))
-                        .font(.system(size: 10, weight: .black, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                    Text(appLanguage.text("vesper.profile.contact_owner"))
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
-                }
-                Spacer(minLength: 4)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(AppTheme.accent)
-            }
-            .padding(14)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppTheme.accent.opacity(0.35), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Contact owner support on Discord")
-    }
-
-    private var profileLanguageCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            panelTitle(appLanguage.text("vesper.profile.language"), icon: "globe")
-            Picker(appLanguage.text("vesper.profile.choose_language"), selection: $languageCode) {
-                ForEach(AppLanguage.allCases) { language in
-                    Text(language.displayName).tag(language.rawValue)
-                }
-            }
-            .pickerStyle(.menu)
-            .tint(AppTheme.accent)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.25), lineWidth: 1))
-    }
-
-    private var profileSignOutButton: some View {
-        Button {
-            licenseManager.deactivate()
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: "rectangle.portrait.and.arrow.right")
-                Text(appLanguage.text("vesper.profile.sign_out"))
-            }
-            .font(.system(size: 12, weight: .black, design: .rounded))
-            .tracking(1)
-            .foregroundStyle(AppTheme.ink)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 15)
-            .background(AppTheme.secondaryAccent, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.paper.opacity(0.72), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Removes the saved key from this device and returns to Enter Key")
-    }
-
-    private func refreshProfileKey() {
-        profileKeyText = licenseManager.rememberedKey() ?? ""
-        isProfileKeyVisible = false
+        SettingsView()
     }
 
     private var supportedDeviceTab: some View {
         VStack(spacing: 16) {
-            gameIntro(title: "COMPATIBILITY", subtitle: "DEVICE REQUIREMENTS", icon: "iphone")
+            gameIntro(title: "Compatibility", subtitle: "Device and iOS requirements.", icon: "iphone")
             devicePanel
-            VStack(alignment: .leading, spacing: 12) {
-                panelTitle("SUPPORTED IOS VERSIONS", icon: "checkmark.seal.fill")
-                Text("iOS 17.0–17.7.x  •  iOS 18.0–18.7.1  •  iOS 26.0–26.6.1")
-                    .font(.system(size: 12, weight: .semibold, design: .rounded))
-                    .foregroundStyle(AppTheme.paper)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("iOS 27.0 Developer Beta 1–4 and Public Beta 1–2")
-                    .font(.system(size: 11, weight: .medium, design: .rounded))
-                    .foregroundStyle(AppTheme.secondaryAccent)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text("Compatibility is checked using this device and its installed iOS version/build.")
-                    .font(.system(size: 10, weight: .regular, design: .rounded))
-                    .foregroundStyle(AppTheme.paper.opacity(0.62))
-                    .fixedSize(horizontal: false, vertical: true)
+            VesperCard(icon: "checkmark.seal.fill", title: "SUPPORTED IOS VERSIONS", subtitle: "Verified iOS builds") {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("iOS 17.0–17.7.x  •  iOS 18.0–18.7.1  •  iOS 26.0–26.6.1")
+                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .foregroundStyle(AppTheme.paper)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("iOS 27.0 Developer Beta 1–4 and Public Beta 1–2")
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(AppTheme.secondaryAccent)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Compatibility is checked using this device and its installed iOS version/build.")
+                        .font(.system(size: 11, weight: .regular, design: .rounded))
+                        .foregroundStyle(AppTheme.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 12)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.38), lineWidth: 1))
         }
     }
 
     private func gameIntro(title: String, subtitle: String, icon: String, status: String? = nil) -> some View {
-        HStack(spacing: 14) {
-            Image(systemName: icon)
-                .font(.system(size: 25, weight: .black))
-                .foregroundStyle(AppTheme.accent)
-                .frame(width: 54, height: 54)
-                .background(AppTheme.ink, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 6) {
                 Text(title)
-                    .font(.system(size: 20, weight: .black, design: .rounded))
+                    .font(.system(size: 28, weight: .bold, design: .rounded))
                     .foregroundStyle(AppTheme.paper)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.72)
                 Text(subtitle)
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(1.2)
-                    .foregroundStyle(AppTheme.secondaryAccent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
+                    .font(.system(size: 13, weight: .medium, design: .rounded))
+                    .foregroundStyle(AppTheme.muted)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            Spacer(minLength: 4)
             if let status {
                 Label(status, systemImage: "checkmark.seal.fill")
-                    .font(.system(size: 8, weight: .black, design: .rounded))
-                    .tracking(0.4)
-                    .foregroundStyle(.green)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 7)
-                    .background(Color.green.opacity(0.12), in: Capsule())
-                    .overlay(Capsule().stroke(Color.green.opacity(0.4), lineWidth: 1))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(16)
-        .background(
-            LinearGradient(colors: [AppTheme.referenceCard, AppTheme.ink.opacity(0.88)], startPoint: .topLeading, endPoint: .bottomTrailing),
-            in: RoundedRectangle(cornerRadius: 22, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.28), lineWidth: 1))
-        .shadow(color: AppTheme.secondaryAccent.opacity(0.12), radius: 18, y: 8)
-    }
-
-    private var brandHeader: some View {
-        HStack(spacing: 14) {
-            Image("SAKKExternalLogo")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 54, height: 54)
-                .background(AppTheme.pageBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 15, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.72), lineWidth: 1))
-            VStack(alignment: .leading, spacing: 3) {
-                Text("SAKK EXTERNAL")
-                    .font(.system(size: 18, weight: .black, design: .rounded))
+                    .font(.system(size: 9, weight: .black, design: .rounded))
                     .tracking(0.5)
-                    .foregroundStyle(AppTheme.paper)
+                    .foregroundStyle(AppTheme.success)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 7)
+                    .background(AppTheme.success.opacity(0.12), in: Capsule())
+                    .overlay(Capsule().stroke(AppTheme.success.opacity(0.40), lineWidth: 1))
                     .lineLimit(1)
-                    .minimumScaleFactor(0.68)
-                Text("SAKK EXTERNAL • OFFICIAL INFO")
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
-                    .tracking(0.6)
-                    .foregroundStyle(AppTheme.accent)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-            }
-
-            Spacer()
-            ZStack {
-                Circle().fill(AppTheme.accent.opacity(0.16)).frame(width: 54, height: 54).blur(radius: 9)
-                Image(systemName: "bolt.horizontal.fill")
-                    .font(.system(size: 22, weight: .black))
-                    .foregroundStyle(AppTheme.accent)
-                    .frame(width: 46, height: 46)
-                    .background(.ultraThinMaterial, in: Circle())
-                    .overlay(Circle().stroke(AppTheme.accent.opacity(0.65), lineWidth: 1))
-                    .shadow(color: AppTheme.accent.opacity(0.45), radius: 12)
+                    .minimumScaleFactor(0.8)
+                    .padding(.top, 4)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
-        .background(.ultraThinMaterial.opacity(0.72), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.28), lineWidth: 1))
-        .shadow(color: AppTheme.accent.opacity(0.14), radius: 18, y: 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.top, 4)
     }
 
     private var devicePanel: some View {
-        VStack(spacing: 0) {
-            panelTitle("CURRENT DEVICE STATUS", icon: "shield.lefthalf.filled")
-            statusRow(icon: "apple.logo", title: "iOS", value: AppInfo.osVersion, color: AppTheme.secondaryAccent)
-            statusRow(icon: "iphone", title: "Device", value: AppInfo.displayMachineName, color: AppTheme.secondaryAccent)
-            statusRow(icon: "checkmark.seal.fill", title: "Support", value: appState.isSupported ? "SUPPORTED" : "UNSUPPORTED", color: appState.isSupported ? .green : .red)
-            Text(appState.isSupported ? "This device and iOS build are within the verified support range." : "This device or iOS build is outside the verified support range.")
-                .font(.system(size: 10, weight: .medium, design: .rounded))
-                .foregroundStyle(AppTheme.paper.opacity(0.62))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.top, 10)
+        VesperCard(icon: "shield.lefthalf.filled", title: "CURRENT DEVICE STATUS", subtitle: "Device and support check") {
+            VStack(spacing: 0) {
+                statusRow(icon: "apple.logo", title: "iOS", value: AppInfo.osVersion, color: AppTheme.secondaryAccent)
+                Rectangle().fill(AppTheme.border).frame(height: 1)
+                statusRow(icon: "iphone", title: "Device", value: AppInfo.displayMachineName, color: AppTheme.secondaryAccent)
+                Rectangle().fill(AppTheme.border).frame(height: 1)
+                statusRow(icon: "checkmark.seal.fill", title: "Support", value: appState.isSupported ? "SUPPORTED" : "UNSUPPORTED", color: appState.isSupported ? AppTheme.success : AppTheme.danger)
+                Text(appState.isSupported ? "This device and iOS build are within the verified support range." : "This device or iOS build is outside the verified support range.")
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(AppTheme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.top, 2)
+                    .padding(.bottom, 12)
+            }
         }
-        .padding(16)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.32), lineWidth: 1))
     }
 
     private func patchOptions(
@@ -773,19 +383,19 @@ struct ContentView: View {
         targetTitle: String,
         targetBundleID: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                let categoryIcon = category == "skin" ? "sparkles" : (category == "esp" ? "eye.fill" : (category == "body" ? "person.fill" : (category == "weapons" ? "scope" : (category == "hologram" ? "cube.transparent" : "bolt.fill"))))
-                panelTitle(sectionTitle, icon: categoryIcon)
-                Spacer()
-                Text("SELECT PATCH")
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.45))
-            }
-
-            let remotePatches = patchStore.remoteEntries(category: category, bundleID: targetBundleID)
-            if !remotePatches.isEmpty {
-                VStack(spacing: 0) {
+        let categoryIcon = category == "skin" ? "sparkles" : (category == "esp" ? "eye.fill" : (category == "body" ? "person.fill" : (category == "weapons" ? "scope" : (category == "hologram" ? "cube.transparent" : "scope"))))
+        let cardSubtitle: String
+        switch category {
+        case "aim": cardSubtitle = "Aim assist configuration"
+        case "skin": cardSubtitle = "Skin patch configuration"
+        case "body": cardSubtitle = "Player body patch configuration"
+        case "weapons": cardSubtitle = "Weapon patch configuration"
+        default: cardSubtitle = "Visual patch configuration"
+        }
+        let remotePatches = patchStore.remoteEntries(category: category, bundleID: targetBundleID)
+        return VesperCard(icon: categoryIcon, title: sectionTitle, subtitle: cardSubtitle) {
+            VStack(spacing: 0) {
+                if !remotePatches.isEmpty {
                     ForEach(Array(remotePatches.enumerated()), id: \.element.id) { index, remote in
                         let color = index.isMultiple(of: 2) ? AppTheme.accent : AppTheme.secondaryAccent
                         let remoteKey = patchStore.remotePatchKey(for: remote)
@@ -801,32 +411,50 @@ struct ContentView: View {
                             targetBundleID: targetBundleID,
                             remote: remote
                         )
+                        if index < remotePatches.count - 1 {
+                            Rectangle()
+                                .fill(AppTheme.border)
+                                .frame(height: 1)
+                                .padding(.horizontal, 14)
+                        }
                     }
-                }
-            } else {
-                if patchStore.hasManifestSyncError {
-                    Label("SYNCING PATCH CATALOG…", systemImage: "arrow.triangle.2.circlepath")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                        .padding(.vertical, 10)
-                } else if patchStore.isBusy {
-                    Label("SYNCING PATCH CATALOG…", systemImage: "arrow.down.circle")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                        .padding(.vertical, 10)
-                } else if patchStore.hasCompletedInitialSync {
-                    Text("NO \(category.uppercased()) PATCHES — ADD FILES FROM SAKK EXTERNAL")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .padding(.vertical, 10)
                 } else {
-                    Text("WAITING FOR ACTIVATION SESSION…")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .padding(.vertical, 10)
+                    emptyPatchState(category: category)
                 }
             }
+        }
+    }
 
+    @ViewBuilder
+    private func emptyPatchState(category: String) -> some View {
+        if patchStore.hasManifestSyncError {
+            Label("SYNCING PATCH CATALOG…", systemImage: "arrow.triangle.2.circlepath")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.secondaryAccent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+        } else if patchStore.isBusy {
+            Label("SYNCING PATCH CATALOG…", systemImage: "arrow.down.circle")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.secondaryAccent)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+        } else if patchStore.hasCompletedInitialSync {
+            Text("NO \(category.uppercased()) PATCHES — ADD FILES FROM VESPER")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
+        } else {
+            Text("WAITING FOR ACTIVATION SESSION…")
+                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .foregroundStyle(AppTheme.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 14)
         }
     }
 
@@ -931,208 +559,6 @@ struct ContentView: View {
             .replacingOccurrences(of: "TH", with: " TH")
     }
 
-    private var gameLaunchPanel: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            panelTitle("LAUNCH GAME", icon: "arrow.up.forward.app.fill")
-            launchButton(title: "FF NORMAL", subtitle: "Free Fire Normal", color: AppTheme.accent, scheme: "freefireth")
-        }
-    }
-
-    private func launchButton(title: String, subtitle: String, color: Color, scheme: String) -> some View {
-        Button { openGame(scheme: scheme) } label: {
-            VStack(alignment: .leading, spacing: 7) {
-                Image(systemName: "arrow.up.right.square.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(color)
-                Text(title)
-                    .font(.system(size: 13, weight: .black, design: .rounded))
-                    .foregroundStyle(.white)
-                Text(subtitle)
-                    .font(.system(size: 10, weight: .medium, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.5))
-            }
-            .frame(maxWidth: .infinity, minHeight: 82, alignment: .leading)
-            .padding(.horizontal, 14)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(color.opacity(0.38), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
-    private var footerStatus: some View {
-        HStack(spacing: 10) {
-            Circle().fill(AppTheme.secondaryAccent).frame(width: 9, height: 9).shadow(color: AppTheme.accent, radius: 6)
-            Text("SISTEMA PRONTO")
-                .font(.system(size: 10, weight: .black, design: .rounded))
-                .tracking(1.2)
-                .foregroundStyle(.white.opacity(0.72))
-            Spacer()
-            Text("SAKK EXTERNAL • READY")
-                .font(.system(size: 9, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.accent.opacity(0.8))
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 13)
-        .background(AppTheme.referenceCard, in: Capsule())
-        .overlay(Capsule().stroke(AppTheme.secondaryAccent.opacity(0.25), lineWidth: 1))
-    }
-
-    private var developerCard: some View {
-        VStack(spacing: 12) {
-            Image("SAKKDeveloperBanner")
-                .resizable()
-                .aspectRatio(16.0 / 9.0, contentMode: .fill)
-                .frame(maxWidth: .infinity)
-                .frame(height: 176)
-                .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.65), lineWidth: 1))
-            VStack(spacing: 4) {
-                Text("SAKK EXTERNAL")
-                    .font(.system(size: 16, weight: .black, design: .rounded))
-                    .tracking(0.6)
-                    .foregroundStyle(AppTheme.paper)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.75)
-                Text("Developer information and official social links")
-                    .font(.system(size: 11, weight: .regular, design: .rounded))
-                    .foregroundStyle(AppTheme.paper.opacity(0.66))
-                Text("developed by @Rybkx")
-                    .font(.system(size: 10, weight: .light, design: .rounded))
-                    .tracking(0.8)
-                    .foregroundStyle(AppTheme.secondaryAccent)
-                    .padding(.top, 4)
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(18)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).stroke(AppTheme.accent.opacity(0.42), lineWidth: 1))
-    }
-
-    private var tiktokCard: some View {
-        Button {
-            guard let url = URL(string: "https://www.tiktok.com/@rey_rd03?_r=1&_t=ZP-9AriZwe4u1W") else { return }
-            UIApplication.shared.open(url)
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "play.rectangle.fill")
-                    .font(.system(size: 20, weight: .black))
-                    .foregroundStyle(AppTheme.paper)
-                    .frame(width: 48, height: 48)
-                    .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("OFFICIAL TIKTOK")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                    Text("@rey_rd03")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                }
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AppTheme.secondaryAccent)
-            }
-            .padding(15)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.48), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open official SAKK EXTERNAL TikTok @rey_rd03")
-    }
-
-    private var telegramCard: some View {
-        Button {
-            guard let url = URL(string: "https://discord.gg/VqkjH4pJv") else { return }
-            UIApplication.shared.open(url)
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "paperplane.fill")
-                    .font(.system(size: 20, weight: .black))
-                    .foregroundStyle(AppTheme.ink)
-                    .frame(width: 48, height: 48)
-                    .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("OFFICIAL DISCORD SERVER")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text("SAKK EXTERNAL • COMMUNITY")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AppTheme.secondaryAccent)
-            }
-            .padding(15)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.48), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open SAKK EXTERNAL Discord server")
-    }
-
-    private var ownerCard: some View {
-        Button {
-            guard let url = URL(string: "https://discord.gg/VqkjH4pJv") else { return }
-            UIApplication.shared.open(url)
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: "person.crop.circle.fill")
-                    .font(.system(size: 20, weight: .black))
-                    .foregroundStyle(AppTheme.ink)
-                    .frame(width: 48, height: 48)
-                    .background(AppTheme.accent, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("OWNER CONTACT")
-                        .font(.system(size: 9, weight: .black, design: .rounded))
-                        .tracking(0.8)
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.75)
-                    Text("OWNER • DISCORD")
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                Spacer()
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(AppTheme.accent)
-            }
-            .padding(15)
-            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(AppTheme.accent.opacity(0.45), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Open SAKK EXTERNAL owner Discord")
-    }
-
-    private func channelButton(title: String, url: String) -> some View {
-        Button {
-            guard let destination = URL(string: url) else { return }
-            UIApplication.shared.open(destination)
-        } label: {
-            Label(title, systemImage: "paperplane.fill")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
-                .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 9)
-                .background(AppTheme.accent.opacity(0.18), in: Capsule())
-                .overlay(Capsule().stroke(AppTheme.accent.opacity(0.42), lineWidth: 1))
-        }
-        .buttonStyle(.plain)
-    }
-
     private func panelTitle(_ title: String, icon: String) -> some View {
         Label(title, systemImage: icon)
             .font(.system(size: 12, weight: .black, design: .rounded))
@@ -1142,12 +568,13 @@ struct ContentView: View {
 
     private func statusRow(icon: String, title: String, value: String, color: Color) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: icon).font(.system(size: 17, weight: .bold)).foregroundStyle(color).frame(width: 24)
-            Text(title).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(.white.opacity(0.58))
+            Image(systemName: icon).font(.system(size: 15, weight: .bold)).foregroundStyle(color).frame(width: 22)
+            Text(title).font(.system(size: 14, weight: .semibold, design: .rounded)).foregroundStyle(AppTheme.paper.opacity(0.78))
             Spacer()
-            Text(value).font(.system(size: 14, weight: .black, design: .rounded)).foregroundStyle(.white)
+            Text(value).font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(AppTheme.paper)
         }
-        .padding(.top, 14)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 11)
     }
 
     private func restoreActivePatches() {
@@ -1457,8 +884,7 @@ private struct PatchOptionCard: View {
     let action: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 14) {
+        HStack(spacing: 12) {
             if let imageURL {
                 AsyncImage(url: imageURL) { phase in
                     if let image = phase.image {
@@ -1469,23 +895,22 @@ private struct PatchOptionCard: View {
                         ProgressView().tint(color)
                     }
                 }
-                .frame(width: 48, height: 48)
-                .background(AppTheme.pageBackground.opacity(0.7))
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .frame(width: 44, height: 44)
+                .background(AppTheme.rowBackground)
+                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 11, style: .continuous).stroke(AppTheme.border, lineWidth: 1))
             }
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(name)
-                    .font(.system(size: 15, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
+                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .foregroundStyle(AppTheme.paper)
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(height: 20, alignment: .leading)
                 Text(isEnabled ? "INJECTED" : target)
-                    .font(.system(size: 9, weight: .bold, design: .rounded))
-                    .tracking(0.8)
-                    .foregroundStyle(color.opacity(0.9))
-                    .frame(height: 12, alignment: .leading)
+                    .font(.system(size: 11, weight: .medium, design: .rounded))
+                    .foregroundStyle(isEnabled ? AppTheme.secondaryAccent : AppTheme.muted)
+                    .lineLimit(1)
                 if !statusText.isEmpty {
                     Text(statusText)
                         .font(.system(size: 10, weight: .medium, design: .rounded))
@@ -1495,37 +920,33 @@ private struct PatchOptionCard: View {
             }
 
             Spacer(minLength: 8)
-            Button(action: action) {
-                Text(isRestoring ? "RESTORING…" : (isEnabled ? "INJECTED" : "INJECT"))
+
+            if isRestoring {
+                Text("RESTORING…")
                     .font(.system(size: 9, weight: .black, design: .rounded))
+                    .foregroundStyle(AppTheme.secondaryAccent)
                     .lineLimit(1)
-                    .frame(width: 92, height: 32, alignment: .center)
-                .foregroundStyle(AppTheme.secondaryAccent)
-                .background(
-                    AppTheme.secondaryAccent.opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 7, style: .continuous)
-                )
-                .overlay {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .stroke(AppTheme.secondaryAccent.opacity(0.72), lineWidth: 1.1)
-                }
+            }
+
+            Button(action: action) {
+                VesperSwitchGlyph(isOn: isEnabled, isBusy: isBusy && isRestoring)
             }
             .buttonStyle(.plain)
             .disabled(isBusy)
+            .accessibilityLabel(isEnabled ? "Turn off" : "Inject")
         }
-        }
-        .frame(maxWidth: .infinity, minHeight: 58)
         .padding(.horizontal, 14)
-        .background(
-            LinearGradient(
-                colors: [AppTheme.referenceCard.opacity(0.96), AppTheme.consoleBackground.opacity(0.82)],
-                startPoint: .leading,
-                endPoint: .trailing
-            ),
-            in: RoundedRectangle(cornerRadius: 16, style: .continuous)
-        )
-        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(color.opacity(0.32), lineWidth: 1))
-        .shadow(color: .clear, radius: 0, y: 0)
+        .padding(.vertical, 11)
+        .background(isEnabled ? AppTheme.cardElevated.opacity(0.72) : Color.clear)
+        .overlay(alignment: .leading) {
+            if isEnabled {
+                RoundedRectangle(cornerRadius: 2, style: .continuous)
+                    .fill(AppTheme.accent)
+                    .frame(width: 3)
+                    .padding(.vertical, 9)
+            }
+        }
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel(statusText.isEmpty ? "\(name), \(target), \(isEnabled ? "Injected" : "Not injected")" : "\(name), \(target), \(statusText), \(isEnabled ? "Injected" : "Not injected")")
     }
@@ -1695,92 +1116,5 @@ private struct PatchUnlockPrompt: View {
     private func unlock() {
         guard !password.isEmpty else { return }
         store.unlock(password: password)
-    }
-}
-
-struct AnimatedHyperBackdrop: View {
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [AppTheme.pageBackground, AppTheme.consoleBackground, AppTheme.referenceCard],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            RadialGradient(colors: [AppTheme.accent.opacity(0.12), .clear], center: .topTrailing, startRadius: 8, endRadius: 260)
-        }
-    }
-}
-
-private struct EmberField: View {
-    private let embers: [(x: CGFloat, y: CGFloat, size: CGFloat, phase: Double)] = [
-        (0.08, 0.15, 4, 0.2), (0.22, 0.32, 3, 1.1), (0.38, 0.12, 5, 2.4),
-        (0.56, 0.28, 3, 0.8), (0.74, 0.10, 4, 1.8), (0.91, 0.25, 3, 2.8),
-        (0.16, 0.62, 3, 1.6), (0.34, 0.82, 4, 2.2), (0.63, 0.70, 3, 0.5),
-        (0.82, 0.88, 5, 1.3), (0.95, 0.56, 3, 2.6)
-    ]
-
-    var body: some View {
-        TimelineView(.animation) { timeline in
-            Canvas { context, size in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-                for ember in embers {
-                    let drift = CGFloat(sin(time * 1.4 + ember.phase) * 8)
-                    let rise = CGFloat((time * 12 + ember.phase * 18).truncatingRemainder(dividingBy: 34))
-                    let point = CGPoint(x: size.width * ember.x + drift, y: size.height * ember.y - rise)
-                    let glow = Path(ellipseIn: CGRect(x: point.x - ember.size * 2.2, y: point.y - ember.size * 2.2, width: ember.size * 4.4, height: ember.size * 4.4))
-                    context.fill(glow, with: .color(AppTheme.accent.opacity(0.12)))
-                    let spark = Path(ellipseIn: CGRect(x: point.x - ember.size / 2, y: point.y - ember.size / 2, width: ember.size, height: ember.size))
-                    context.fill(spark, with: .color(AppTheme.accent.opacity(0.82)))
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct GridOverlay: View {
-    var body: some View {
-        Canvas { context, size in
-            var path = Path()
-            let spacing: CGFloat = 44
-            stride(from: CGFloat(0), through: size.width, by: spacing).forEach { x in
-                path.move(to: CGPoint(x: x, y: 0)); path.addLine(to: CGPoint(x: x, y: size.height))
-            }
-            stride(from: CGFloat(0), through: size.height, by: spacing).forEach { y in
-                path.move(to: CGPoint(x: 0, y: y)); path.addLine(to: CGPoint(x: size.width, y: y))
-            }
-            context.stroke(path, with: .color(AppTheme.accent.opacity(0.055)), lineWidth: 1)
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-private struct PanelScanner: View {
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: false)) { timeline in
-            Canvas { context, size in
-                let time = timeline.date.timeIntervalSinceReferenceDate
-
-                let scanY = CGFloat(time.truncatingRemainder(dividingBy: 5.0) / 5.0) * size.height
-                var scanLine = Path()
-                scanLine.move(to: CGPoint(x: 0, y: scanY))
-                scanLine.addLine(to: CGPoint(x: size.width, y: scanY))
-                context.stroke(scanLine, with: .color(AppTheme.accent.opacity(0.20)), lineWidth: 1.2)
-
-                let center = CGPoint(x: size.width * 0.84, y: size.height * 0.18)
-                for radius in [CGFloat(24), 42, 60] {
-                    let circle = Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
-                    context.stroke(circle, with: .color(AppTheme.secondaryAccent.opacity(0.14)), lineWidth: 0.8)
-                }
-
-                let angle = time * 0.72
-                let rayEnd = CGPoint(x: center.x + CGFloat(cos(angle) * 60), y: center.y + CGFloat(sin(angle) * 60))
-                var ray = Path()
-                ray.move(to: center)
-                ray.addLine(to: rayEnd)
-                context.stroke(ray, with: .color(AppTheme.accent.opacity(0.42)), lineWidth: 1.1)
-            }
-        }
-        .allowsHitTesting(false)
     }
 }

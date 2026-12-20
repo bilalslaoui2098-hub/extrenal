@@ -28,7 +28,7 @@ xcodebuild \
   CODE_SIGN_IDENTITY='' \
   archive
 
-APP="$ARCHIVE/Products/Applications/SAKK EXTERNAL.app"
+APP="$ARCHIVE/Products/Applications/VESPER.app"
 test -d "$APP"
 # Remote patches must never be embedded in the signed app. Remove packages
 # from every possible Xcode resource layout, not only from the app root.
@@ -39,7 +39,7 @@ if find "$APP" -type f -name '*.3105' -print -quit | grep -q .; then
 fi
 echo "Verified no bundled local patch resources; patches are loaded only from VesperDash online."
 
-/usr/libexec/PlistBuddy -c "Set :CFBundleExecutable SAK" "$APP/Info.plist" || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleExecutable VESPER" "$APP/Info.plist" || true
 /usr/libexec/PlistBuddy -c "Set :CFBundlePackageType APPL" "$APP/Info.plist" || true
 python3 - "$APP/Info.plist" <<'PY'
 import base64
@@ -65,11 +65,11 @@ with open(path, "wb") as stream:
 print("Embedded obfuscated M3SB configuration in the app bundle.")
 PY
 
-test -f "$APP/SAK"
+test -f "$APP/VESPER"
 # Keep the requested 400 MiB filler before the resource footer is appended.
 # The footer must remain at EOF so embed_app_resources.py can verify it.
 printf 'Adding 400 MiB executable padding...\n'
-dd if=/dev/zero bs=1m count=400 2>/dev/null >> "$APP/SAK"
+dd if=/dev/zero bs=1m count=400 2>/dev/null >> "$APP/VESPER"
 python3 "$ROOT/embed_app_resources.py" "$APP"
 python3 "$ROOT/embed_app_resources.py" --strip-audio "$APP"
 mkdir -p "$BUILD_DIR/Payload"

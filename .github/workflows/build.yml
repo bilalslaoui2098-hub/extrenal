@@ -32,8 +32,8 @@ jobs:
 
       - name: Runtime localization smoke test
         run: |
-          swiftc ThreeOneOSFive/helpers/EmbeddedLocalizations.generated.swift verify_embedded_localizations.swift -o "$RUNNER_TEMP/sakk-external-localization-test"
-          "$RUNNER_TEMP/sakk-external-localization-test"
+          swiftc ThreeOneOSFive/helpers/EmbeddedLocalizations.generated.swift verify_embedded_localizations.swift -o "$RUNNER_TEMP/vesper-localization-test"
+          "$RUNNER_TEMP/vesper-localization-test"
 
       - name: Verify private storage and release stripping
         run: |
@@ -86,15 +86,30 @@ jobs:
           assert "patchMessage" not in ui
           assert "RESTORING…" in ui
           assert "hasPreparedRemoteProject" in ui
-          assert "moreTab" in ui and "SettingsView()" in ui and "vesper.tab.more" in ui
-          assert "discord.gg/VqkjH4pJv" in ui
+          assert "moreTab" in ui and "SettingsView()" in ui and "vesper.tab.profile" in ui
+          assert "Timer.publish" not in ui
+          assert "AnimatedHyperBackdrop" not in ui
+          assert "VesperBackdrop" in ui
           settings = Path("ThreeOneOSFive/views/SettingsView.swift").read_text()
-          assert "settings.appearance" in settings and "AppTheme.redKey" in settings and "AppTheme.rainbowKey" in settings
-          assert "discord.gg/VqkjH4pJv" in settings
+          for key in ("vesper.profile.title", "vesper.profile.license_time_left", "vesper.profile.language", "vesper.profile.sign_out"):
+              assert key in settings, key
+          assert "licenseManager.deactivate()" in settings
+          assert "VesperCard(" in settings
+          assert "settings.appearance" not in settings and "AppTheme.rainbowKey" not in settings and "discord.gg" not in settings
           theme = Path("ThreeOneOSFive/views/DesignSystem.swift").read_text()
-          assert "static let redKey" in theme and "static var accent" in theme and "rainbowHue" in theme and "static var pageBackground" in theme
+          assert "static let accent" in theme and "static let pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme
+          assert "redKey" not in theme and "rainbowHue" not in theme
           assert 'm3sbVerifyPath' in Path("ThreeOneOSFive/helpers/VesperDashRemoteSync.swift").read_text()
-          print("Verified: private storage, on-demand AES-GCM encrypted single-file remote package vault, and Release stripping are configured.")
+          for source in Path("ThreeOneOSFive").rglob("*.swift"):
+              assert "SAKK" not in source.read_text(encoding="utf-8"), source
+          security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
+          assert "ptrace(PT_DENY_ATTACH" in security and "P_TRACED" in security and "installBindingToken" in security
+          decoys = Path("ThreeOneOSFive/helpers/VesperCredentialCache.swift").read_text()
+          assert sum(1 for line in decoys.splitlines() if line.strip().startswith('"')) >= 200
+          assert "VesperSecurity.install()" in Path("ThreeOneOSFive/App.swift").read_text()
+          license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
+          assert "enforceInstallBinding()" in license_src and "VesperSecurity.bindingAccount" in license_src
+          print("Verified: private storage, on-demand AES-GCM encrypted single-file remote package vault, Release stripping, VESPER design and hardening are configured.")
           PY
 
       - name: Build unsigned IPA
@@ -111,18 +126,18 @@ jobs:
       - name: Verify obfuscated configuration, app identity and lean executable
         run: |
           set -euo pipefail
-          rm -rf /tmp/sakk-external-ipa-check
-          mkdir -p /tmp/sakk-external-ipa-check
-          unzip -q build/VESPER-Build-49-unsigned.ipa -d /tmp/sakk-external-ipa-check
-          APP_DIR="$(find /tmp/sakk-external-ipa-check/Payload -maxdepth 1 -name '*.app' -type d -print -quit)"
+          rm -rf /tmp/vesper-ipa-check
+          mkdir -p /tmp/vesper-ipa-check
+          unzip -q build/VESPER-Build-49-unsigned.ipa -d /tmp/vesper-ipa-check
+          APP_DIR="$(find /tmp/vesper-ipa-check/Payload -maxdepth 1 -name '*.app' -type d -print -quit)"
           APP_PLIST="$APP_DIR/Info.plist"
-          APP_EXECUTABLE="$APP_DIR/SAK"
+          APP_EXECUTABLE="$APP_DIR/VESPER"
           test "$(wc -c < "$APP_EXECUTABLE" | tr -d ' ')" -ge $((400 * 1024 * 1024))
-          test "$(basename "$APP_DIR")" = "SAKK EXTERNAL.app"
+          test "$(basename "$APP_DIR")" = "VESPER.app"
           test -f "$APP_PLIST"
           test -f "$APP_EXECUTABLE"
           if find "$APP_DIR" -type d -name '*.lproj' -print -quit | grep -q .; then
-            echo 'Localized .lproj folders should be embedded in the SAK executable.' >&2
+            echo 'Localized .lproj folders should be embedded in the VESPER executable.' >&2
             exit 1
           fi
           python3 embed_app_resources.py --verify "$APP_DIR"
@@ -143,7 +158,7 @@ jobs:
               info = plistlib.load(stream)
           if info.get("CFBundleVersion") != "49":
               raise SystemExit("Expected VESPER Build 49.")
-          if info.get("CFBundleDisplayName") != "VESPER" or info.get("CFBundleExecutable") != "SAK":
+          if info.get("CFBundleDisplayName") != "VESPER" or info.get("CFBundleExecutable") != "VESPER":
               raise SystemExit("The VESPER app display name or executable name is incorrect.")
           if info.get("UIFileSharingEnabled") or info.get("LSSupportsOpeningDocumentsInPlace"):
               raise SystemExit("App-wide Documents sharing must remain disabled.")
@@ -186,7 +201,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="sakk-external-build-${GITHUB_RUN_ID}"
+          TAG="vesper-build-${GITHUB_RUN_ID}"
           gh release create "$TAG" build/VESPER-Build-49-unsigned.ipa \
             --repo "$GITHUB_REPOSITORY" \
             --title "VESPER Build ${GITHUB_RUN_ID}" \

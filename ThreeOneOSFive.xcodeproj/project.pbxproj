@@ -76,6 +76,8 @@
 		3105K200 /* LicenseManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105K100; };
 		3105K201 /* LicenseActivationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105K101; };
 		3105L200 /* EmbeddedLocalizations.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105L100; };
+		3105V201 /* VesperSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105V101; };
+		3105V202 /* VesperCredentialCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3105V102; };
 		3105A211 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3105A031; };
 
 
@@ -85,7 +87,7 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
-		3105A010 /* SAKK EXTERNAL.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "SAKK EXTERNAL.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		3105A010 /* VESPER.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = VESPER.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3105A020 /* App.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App.swift; sourceTree = "<group>"; };
 		3105A021 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		3105A023 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -142,6 +144,8 @@
 		3105K100 /* LicenseManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseManager.swift; sourceTree = "<group>"; };
 		3105K101 /* LicenseActivationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LicenseActivationView.swift; sourceTree = "<group>"; };
 		3105L100 /* EmbeddedLocalizations.generated.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmbeddedLocalizations.generated.swift; sourceTree = "<group>"; };
+		3105V101 /* VesperSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VesperSecurity.swift; sourceTree = "<group>"; };
+		3105V102 /* VesperCredentialCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VesperCredentialCache.swift; sourceTree = "<group>"; };
 		3105B114 /* PatchProjectModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchProjectModels.swift; sourceTree = "<group>"; };
 		3105B115 /* PatchPackageCodec.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchPackageCodec.swift; sourceTree = "<group>"; };
 		3105B116 /* PatchKeyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PatchKeyStore.swift; sourceTree = "<group>"; };
@@ -225,7 +229,7 @@
 		3105A402 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				3105A010 /* SAKK EXTERNAL.app */,
+				3105A010 /* VESPER.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -294,6 +298,8 @@
 				3105B119 /* PatchProjectLibrary.swift */,
 				3105B120 /* PatchProjectStore.swift */,
 				3105V100 /* VesperDashRemoteSync.swift */,
+				3105V101 /* VesperSecurity.swift */,
+				3105V102 /* VesperCredentialCache.swift */,
 				3105G103 /* PatchWorkspaceService.swift */,
 				3105H100 /* AppTabNavigationState.swift */,
 				3105C100 /* PatchDraftService.swift */,
@@ -362,8 +368,8 @@
 			);
 			dependencies = (
 			);
-			name = "SAKK EXTERNAL";
-			productName = "SAKK EXTERNAL";
+			name = VESPER;
+			productName = VESPER;
 			productReference = 3105A010;
 			productType = "com.apple.product-type.application";
 		};
@@ -432,6 +438,8 @@
 				3105A226,
 				3105A227,
 				3105L200,
+				3105V201,
+				3105V202,
 				3105A233,
 				3105A234,
 				3105A235,
@@ -530,8 +538,8 @@
 				MARKETING_VERSION = 1.1.1;
 				OTHER_LDFLAGS = "-lz";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.apple.mobile.MobileHouseArrest";
-				PRODUCT_NAME = "SAKK EXTERNAL";
-				EXECUTABLE_NAME = SAK;
+				PRODUCT_NAME = VESPER;
+				EXECUTABLE_NAME = VESPER;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OBJC_BRIDGING_HEADER = "ThreeOneOSFive/ThreeOneOSFive-Bridging-Header.h";
 				SWIFT_VERSION = 5.0;
@@ -566,8 +574,8 @@
 				MARKETING_VERSION = 1.1.1;
 				OTHER_LDFLAGS = "-lz";
 				PRODUCT_BUNDLE_IDENTIFIER = "com.apple.mobile.MobileHouseArrest";
-				PRODUCT_NAME = "SAKK EXTERNAL";
-				EXECUTABLE_NAME = SAK;
+				PRODUCT_NAME = VESPER;
+				EXECUTABLE_NAME = VESPER;
 				STRIP_INSTALLED_PRODUCT = YES;
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";

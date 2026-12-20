@@ -1,12 +1,12 @@
 {
-  "app_name": "SAKK EXTERNAL",
+  "app_name": "VESPER",
   "developer_name": "Yagami",
-  "developer_subtitle": "SAKK EXTERNAL Developer",
-  "channel_name": "SAKK EXTERNAL Discord Server",
+  "developer_subtitle": "VESPER Developer",
+  "channel_name": "VESPER Discord Server",
   "channel_handle": "Discord",
   "channel_url": "https://discord.gg/VqkjH4pJv",
-  "owner_name": "SAKK EXTERNAL Owner",
+  "owner_name": "VESPER Owner",
   "owner_handle": "@Rybkx",
   "owner_url": "https://discord.gg/VqkjH4pJv",
-  "footer_text": "SAKK EXTERNAL • READY"
+  "footer_text": "VESPER • READY"
 }

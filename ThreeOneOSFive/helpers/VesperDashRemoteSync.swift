@@ -212,7 +212,7 @@ struct VesperAppSettings: Decodable {
         appName: "VESPER",
         developerName: "Yagami",
         developerSubtitle: "VESPER Developer",
-        channelName: "SAKK EXTERNAL Discord Server",
+        channelName: "VESPER Discord Server",
         channelHandle: "Discord",
         channelURL: "https://discord.gg/VqkjH4pJv",
         ownerName: "VESPER Owner",

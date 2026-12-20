@@ -46,6 +46,32 @@ final class LicenseManager: ObservableObject {
         }
         if string(for: clientSessionAccount) != nil { clientSessionRevision = 1 }
         isLoadingScreen = false
+        enforceInstallBinding()
+    }
+
+    /// Anti-clone: a stored license is valid only for the app identity that activated it.
+    private func enforceInstallBinding() {
+        let current = VesperSecurity.installBindingToken()
+        if let stored = string(for: VesperSecurity.bindingAccount) {
+            guard stored != current else { return }
+            log("integrity: install binding mismatch")
+            delete(keyAccount)
+            delete(clientSessionAccount)
+            delete(expirationAccount)
+            delete(expiryKnownAccount)
+            delete(expiryPresentAccount)
+            delete(lastCheckAccount)
+            delete(VesperSecurity.bindingAccount)
+            expirationDate = nil
+            hasExpiryInformation = false
+            expiryDateWasProvided = false
+            lastCheckAttemptAt = nil
+            clientSessionRevision = 0
+            isActive = false
+            message = "This copy is not valid on this device"
+        } else if string(for: keyAccount) != nil {
+            save(current, for: VesperSecurity.bindingAccount)
+        }
     }
 
     var hasRememberedKey: Bool { string(for: keyAccount) != nil }
@@ -121,6 +147,7 @@ final class LicenseManager: ObservableObject {
         delete(expiryKnownAccount)
         delete(expiryPresentAccount)
         delete(lastCheckAccount)
+        delete(VesperSecurity.bindingAccount)
         expirationDate = nil
         hasExpiryInformation = false
         expiryDateWasProvided = false
@@ -252,7 +279,7 @@ final class LicenseManager: ObservableObject {
         ]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
               let url = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
-            finishVerification(.failure(.message("SAKK session service is not configured")), key: key, silent: silent, verificationID: verificationID)
+            finishVerification(.failure(.message("VESPER session service is not configured")), key: key, silent: silent, verificationID: verificationID)
             return
         }
         var request = URLRequest(url: url)
@@ -295,6 +322,7 @@ final class LicenseManager: ObservableObject {
                 delete(expirationAccount)
                 delete(expiryKnownAccount)
                 delete(expiryPresentAccount)
+                delete(VesperSecurity.bindingAccount)
                 expirationDate = nil
                 hasExpiryInformation = false
                 expiryDateWasProvided = false
@@ -302,6 +330,7 @@ final class LicenseManager: ObservableObject {
                 return
             }
             save(key, for: keyAccount)
+            save(VesperSecurity.installBindingToken(), for: VesperSecurity.bindingAccount)
             if let sessionToken = state.sessionToken {
                 save(sessionToken, for: clientSessionAccount)
                 clientSessionRevision += 1
@@ -320,6 +349,7 @@ final class LicenseManager: ObservableObject {
             delete(expirationAccount)
             delete(expiryKnownAccount)
             delete(expiryPresentAccount)
+            delete(VesperSecurity.bindingAccount)
             expirationDate = nil
             hasExpiryInformation = false
             expiryDateWasProvided = false

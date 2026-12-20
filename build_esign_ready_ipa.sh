@@ -14,7 +14,7 @@ if [[ ! -f "$IPA" ]]; then
   "$ROOT/build_unsigned.sh"
 fi
 
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/sakk-esign.XXXXXX")"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/vesper-esign.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT
 
 unzip -q "$IPA" -d "$WORK_DIR/unpacked"
@@ -32,13 +32,13 @@ if [[ -e "$APP/embedded.mobileprovision" || -e "$APP/_CodeSignature" ]]; then
   exit 1
 fi
 
-if [[ ! -x "$APP/SAK" ]]; then
-  echo "Error: expected SAK executable was not found in the app bundle." >&2
+if [[ ! -x "$APP/VESPER" ]]; then
+  echo "Error: expected VESPER executable was not found in the app bundle." >&2
   exit 1
 fi
-EXECUTABLE_BYTES="$(wc -c < "$APP/SAK" | tr -d ' ')"
+EXECUTABLE_BYTES="$(wc -c < "$APP/VESPER" | tr -d ' ')"
 if (( EXECUTABLE_BYTES < 400 * 1024 * 1024 )); then
-  echo "Error: SAK executable is smaller than the required 400 MiB padding threshold." >&2
+  echo "Error: VESPER executable is smaller than the required 400 MiB padding threshold." >&2
   exit 1
 fi
 
@@ -47,7 +47,7 @@ if [[ ! -f "$APP/Info.plist" ]]; then
   exit 1
 fi
 if find "$APP" -type d -name '*.lproj' -print -quit | grep -q .; then
-  echo "Error: localized .lproj folders should be embedded in the SAK executable." >&2
+  echo "Error: localized .lproj folders should be embedded in the VESPER executable." >&2
   exit 1
 fi
 python3 "$ROOT/embed_app_resources.py" --verify "$APP"
