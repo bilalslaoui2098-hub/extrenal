@@ -42,3 +42,10 @@
 "vesper.profile.appearance_subtitle" = "Tema e cores";
 "vesper.profile.dark_mode" = "MODO ESCURO";
 "vesper.profile.dark_mode_subtitle" = "Interface carvão escuro";
+"vesper.patch.mode_title" = "MODO DE PATCH";
+"vesper.patch.basic_title" = "MODO BÁSICO";
+"vesper.patch.basic_subtitle" = "Padrão";
+"vesper.patch.basic_description" = "Catálogo Basic padrão do VesperDash";
+"vesper.patch.vsp_title" = "MODO VSP";
+"vesper.patch.vsp_subtitle" = "Catálogo separado";
+"vesper.patch.vsp_description" = "Catálogo VSP separado do VesperDash";

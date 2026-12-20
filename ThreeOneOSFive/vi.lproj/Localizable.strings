@@ -557,3 +557,10 @@
 "vesper.profile.appearance_subtitle" = "Chủ đề và màu sắc";
 "vesper.profile.dark_mode" = "CHẾ ĐỘ TỐI";
 "vesper.profile.dark_mode_subtitle" = "Giao diện tối";
+"vesper.patch.mode_title" = "CHẾ ĐỘ PATCH";
+"vesper.patch.basic_title" = "CHẾ ĐỘ BASIC";
+"vesper.patch.basic_subtitle" = "Tiêu chuẩn";
+"vesper.patch.basic_description" = "Danh mục Basic tiêu chuẩn từ VesperDash";
+"vesper.patch.vsp_title" = "CHẾ ĐỘ VSP";
+"vesper.patch.vsp_subtitle" = "Danh mục riêng";
+"vesper.patch.vsp_description" = "Danh mục VSP riêng từ VesperDash";

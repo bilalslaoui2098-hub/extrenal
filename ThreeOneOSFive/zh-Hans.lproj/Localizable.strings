@@ -557,3 +557,10 @@
 "vesper.profile.appearance_subtitle" = "主题和颜色";
 "vesper.profile.dark_mode" = "深色模式";
 "vesper.profile.dark_mode_subtitle" = "深色界面";
+"vesper.patch.mode_title" = "补丁模式";
+"vesper.patch.basic_title" = "基础模式";
+"vesper.patch.basic_subtitle" = "标准";
+"vesper.patch.basic_description" = "VesperDash 标准 Basic 目录";
+"vesper.patch.vsp_title" = "VSP 模式";
+"vesper.patch.vsp_subtitle" = "独立目录";
+"vesper.patch.vsp_description" = "与 VesperDash 分离的 VSP 目录";

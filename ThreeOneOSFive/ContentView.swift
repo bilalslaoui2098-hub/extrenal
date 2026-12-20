@@ -68,6 +68,7 @@ struct ContentView: View {
                 .tag(4)
         }
         .preferredColorScheme(darkModeEnabled ? .dark : .light)
+        .environment(\.layoutDirection, appLanguage == .arabic ? .rightToLeft : .leftToRight)
         .tint(AppTheme.accent)
         .toolbarBackground(AppTheme.consoleBackground.opacity(0.96), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
@@ -223,12 +224,20 @@ struct ContentView: View {
     private var aimCatalogSelector: some View {
         VesperCard(
             icon: "square.split.2x1.fill",
-            title: "PATCH MODE",
-            subtitle: vspEnabled ? "Separate VSP catalog from VesperDash" : "Standard Basic catalog from VesperDash"
+            title: appLanguage.text("vesper.patch.mode_title"),
+            subtitle: appLanguage.text(vspEnabled ? "vesper.patch.vsp_description" : "vesper.patch.basic_description")
         ) {
             HStack(spacing: 8) {
-                catalogModeButton(title: "BASIC MODE", subtitle: "Standard", isVSP: false)
-                catalogModeButton(title: "VSP MODE", subtitle: "Separate catalog", isVSP: true)
+                catalogModeButton(
+                    title: appLanguage.text("vesper.patch.basic_title"),
+                    subtitle: appLanguage.text("vesper.patch.basic_subtitle"),
+                    isVSP: false
+                )
+                catalogModeButton(
+                    title: appLanguage.text("vesper.patch.vsp_title"),
+                    subtitle: appLanguage.text("vesper.patch.vsp_subtitle"),
+                    isVSP: true
+                )
             }
             .padding(6)
             .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))

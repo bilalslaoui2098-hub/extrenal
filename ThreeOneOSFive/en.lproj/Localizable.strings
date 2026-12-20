@@ -543,3 +543,10 @@
 "vesper.profile.appearance_subtitle" = "Theme and colors";
 "vesper.profile.dark_mode" = "DARK MODE";
 "vesper.profile.dark_mode_subtitle" = "Dark charcoal interface";
+"vesper.patch.mode_title" = "PATCH MODE";
+"vesper.patch.basic_title" = "BASIC MODE";
+"vesper.patch.basic_subtitle" = "Standard";
+"vesper.patch.basic_description" = "Standard Basic catalog from VesperDash";
+"vesper.patch.vsp_title" = "VSP MODE";
+"vesper.patch.vsp_subtitle" = "Separate catalog";
+"vesper.patch.vsp_description" = "Separate VSP catalog from VesperDash";

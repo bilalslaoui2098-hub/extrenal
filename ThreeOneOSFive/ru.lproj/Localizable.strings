@@ -543,3 +543,10 @@
 "vesper.profile.appearance_subtitle" = "Тема и цвета";
 "vesper.profile.dark_mode" = "ТЁМНАЯ ТЕМА";
 "vesper.profile.dark_mode_subtitle" = "Тёмный интерфейс";
+"vesper.patch.mode_title" = "РЕЖИМ ПАТЧЕЙ";
+"vesper.patch.basic_title" = "РЕЖИМ BASIC";
+"vesper.patch.basic_subtitle" = "Стандартный";
+"vesper.patch.basic_description" = "Стандартный каталог Basic из VesperDash";
+"vesper.patch.vsp_title" = "РЕЖИМ VSP";
+"vesper.patch.vsp_subtitle" = "Отдельный каталог";
+"vesper.patch.vsp_description" = "Отдельный каталог VSP из VesperDash";
