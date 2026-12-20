@@ -4,6 +4,10 @@ import MachO
 import UIKit
 import CryptoKit
 
+// Darwin does not expose ptrace through the Swift overlay on iOS; bind the C symbol directly.
+@_silgen_name("ptrace")
+private func vesperRawPtrace(_ request: Int32, _ pid: Int32, _ addr: UnsafeMutableRawPointer?, _ data: Int32) -> Int32
+
 /// Runtime hardening for VESPER.
 /// - Blocks debugger attachment (ptrace + P_TRACED + dyld environment checks).
 /// - Detects common instrumentation libraries and tools.
@@ -47,7 +51,8 @@ enum VesperSecurity {
 
     #if !targetEnvironment(simulator)
     private static func denyDebuggerAttachment() {
-        _ = ptrace(PT_DENY_ATTACH, 0, nil, 0)
+        // PT_DENY_ATTACH == 31 on Darwin.
+        _ = vesperRawPtrace(31, 0, nil, 0)
     }
     #endif
 
