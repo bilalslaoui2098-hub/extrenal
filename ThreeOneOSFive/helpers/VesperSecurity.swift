@@ -28,23 +28,14 @@ enum VesperSecurity {
         installed = true
         stateLock.unlock()
 
-        #if !targetEnvironment(simulator)
-        denyDebuggerAttachment()
-        #endif
-
         // Touch decoy material so the linker keeps it in the release binary.
         _ = VesperCredentialCache.checksum()
 
-        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.8) {
-            #if !targetEnvironment(simulator)
-            if debuggerAttached() || instrumentationDetected() {
-                log("integrity: protected session closed")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.10) {
-                    exit(0)
-                }
-            }
-            #endif
-        }
+        // Runtime anti-debug termination was intentionally removed. Calling
+        // ptrace/exit during launch made debug, sideloaded, and instrumented
+        // builds appear to crash even when the UI and license flow were valid.
+        // Integrity checks remain available for diagnostics, but they must
+        // never terminate the application.
     }
 
     // MARK: - Anti debug

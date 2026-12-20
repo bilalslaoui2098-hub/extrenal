@@ -24,7 +24,10 @@ struct ThreeOneOSFiveApp: App {
         // signing/repackaging; do not block or terminate the app for that.
         _identityViolation = State(initialValue: false)
         log("app: VESPER launching — iOS \(AppInfo.osVersion) (\(AppInfo.osBuild)) \(AppInfo.machineName)")
-        SandboxAccess.prepare()
+        // Do not run native sandbox-recovery code during process launch. Some
+        // sideloaded/iOS combinations can terminate while the app is still
+        // constructing its root view. File access performs recovery lazily
+        // when that feature is actually used.
     }
 
     private var language: AppLanguage {
