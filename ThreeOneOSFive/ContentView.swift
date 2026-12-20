@@ -295,12 +295,8 @@ struct ContentView: View {
             title: "TARGET GAME",
             subtitle: selectedPatchGame == "max" ? "Free Fire MAX selected" : "Free Fire Normal selected"
         ) {
-            HStack(spacing: 12) {
-                Text("FF NORMAL")
-                    .font(.system(size: 12, weight: .black, design: .rounded))
-                    .tracking(0.6)
-                    .foregroundStyle(selectedPatchGame == "normal" ? AppTheme.paper : AppTheme.muted)
-                    .onTapGesture { selectPatchGame("normal") }
+            HStack(spacing: 10) {
+                GameChip(title: "FF NORMAL", game: "normal")
                 Spacer(minLength: 6)
                 Toggle("", isOn: Binding(
                     get: { selectedPatchGame == "max" },
@@ -310,14 +306,38 @@ struct ContentView: View {
                 .toggleStyle(VesperToggleStyle())
                 .accessibilityLabel("Free Fire MAX")
                 Spacer(minLength: 6)
-                Text("FF MAX")
-                    .font(.system(size: 12, weight: .black, design: .rounded))
-                    .tracking(0.6)
-                    .foregroundStyle(selectedPatchGame == "max" ? AppTheme.paper : AppTheme.muted)
-                    .onTapGesture { selectPatchGame("max") }
+                GameChip(title: "FF MAX", game: "max")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
+        }
+    }
+
+    private struct GameChip: View {
+        let title: String
+        let game: String
+
+        var body: some View {
+            let isSelected = selectedPatchGame == game
+            let tint = game == "max" ? AppTheme.ffMaxOrange : AppTheme.ffNormalBlue
+            Text(title)
+                .font(.system(size: 11, weight: .black, design: .rounded))
+                .tracking(0.6)
+                .lineLimit(1)
+                .foregroundStyle(isSelected ? AppTheme.paper : AppTheme.muted)
+                .frame(maxWidth: .infinity, minHeight: 40)
+                .padding(.horizontal, 10)
+                .background(
+                    (isSelected ? tint.opacity(0.95) : Color.clear),
+                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(isSelected ? tint : AppTheme.border, lineWidth: 1)
+                )
+                .contentShape(Rectangle())
+                .onTapGesture { selectPatchGame(game) }
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
 

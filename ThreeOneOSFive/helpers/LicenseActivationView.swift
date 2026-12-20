@@ -40,6 +40,13 @@ struct LicenseActivationView: View {
                             )
                             .shadow(color: violet.opacity(0.85), radius: 12)
                             .padding(.top, 2)
+                            .overlay(
+                                Text("BY YAGAMIxIOS")
+                                    .font(.system(size: 7, weight: .black, design: .rounded))
+                                    .tracking(1.8)
+                                    .offset(y: 11)
+                                    .foregroundStyle(.white.opacity(0.55))
+                            )
 
                         form
                             .padding(.horizontal, 22)

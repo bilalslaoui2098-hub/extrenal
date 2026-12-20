@@ -11,6 +11,8 @@ enum AppTheme {
     }
 
     static let accent = Color(red: 0.80, green: 0.52, blue: 0.26)
+    static let ffNormalBlue = Color(red: 0.24, green: 0.58, blue: 1.0)
+    static let ffMaxOrange = Color(red: 1.0, green: 0.64, blue: 0.18)
     static let accentDeep = Color(red: 0.55, green: 0.33, blue: 0.14)
     static let ink = Color(red: 0.05, green: 0.045, blue: 0.04)
     static var secondaryAccent: Color { isDark ? Color(red: 0.93, green: 0.66, blue: 0.38) : Color(red: 0.68, green: 0.40, blue: 0.14) }
