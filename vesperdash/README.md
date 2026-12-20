@@ -20,21 +20,21 @@ Keep values out of source files and chat. Configure the same `M3SB_PACKAGE_TOKEN
 
 Earlier IPA artifacts contained these credentials. Rotation is recommended because deleting an artifact cannot invalidate values already copied from it. If retaining the old credentials, accept that they remain recoverable from an IPA.
 
-## Deploying the server update
+## Deploying the server update and rotating the dashboard password
 
-Server code changes are not deployed by the iOS build workflow. The normal mode asks for confirmation that both M3SB credentials were rotated:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/bilalslaoui2098-hub/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash
-```
-
-If you intentionally keep the existing credentials, use the explicit code-update mode:
+This repository is private, so anonymous `curl | sudo bash` instructions do not work and must not be used. On the VPS, configure a read-only GitHub Deploy Key (or another non-interactive Git credential) for the normal VPS account, then clone the repository once:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/bilalslaoui2098-hub/extrenal/main/vesperdash/deploy_from_vps.sh | sudo bash -s -- --keep-current-m3sb-credentials
+git clone git@github.com:bilalslaoui2098-hub/extrenal.git ~/extrenal
+cd ~/extrenal
+bash vesperdash/deploy_from_vps.sh
 ```
 
-That mode preserves `/etc/vesperdash.env` and requires the exact confirmations `KEEP-EXPOSED-SECRETS` and `DEPLOY`. Both modes back up the current application, preserve `/opt/vesperdash/data`, run tests, restart the service and verify health plus protected routes. Secret values are never printed.
+Run the script as the normal VPS user, without `sudo`; it fetches and fast-forwards `main` using that user's GitHub authentication, then invokes the protected deployment steps with `sudo`. The script requires a clean checkout on `main`, runs the server security/catalog tests, backs up the current application, preserves `/opt/vesperdash/data` and `/etc/vesperdash.env`, restarts the service, and verifies health plus protected routes. If deployment checks fail, it rolls back the application.
+
+By default it preserves the existing M3SB API credentials and asks you to type `KEEP-EXPOSED-SECRETS` and `DEPLOY`. Earlier IPA artifacts contained recoverable M3SB credentials; rotating the dashboard admin password does **not** rotate those API credentials. If you have separately updated/revoked both M3SB values in `/etc/vesperdash.env`, run `bash vesperdash/deploy_from_vps.sh --rotate-m3sb-credentials` and confirm the rotation prompt.
+
+After a successful site deployment, the script creates a strong random dashboard username and password, verifies the login, clears old Vesper admin sessions, and prints the new credentials once in the VPS terminal. Save them securely. The standalone `reset_dashboard_admin.sh` can also be run with `sudo` after the site has already been updated; it uses the installed dashboard file and makes no external download.
 
 ## Building the iOS IPA
 

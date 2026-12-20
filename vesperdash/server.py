@@ -37,6 +37,7 @@ VESPERDASH_PACKAGE_PASSWORDS = os.environ.get("VESPERDASH_PACKAGE_PASSWORDS", ""
 MAX_UPLOAD = int(os.environ.get("VESPERDASH_MAX_UPLOAD", str(80 * 1024 * 1024)))
 ALLOWED_BUNDLES = {"com.dts.freefireth", "com.dts.freefiremax"}
 ALLOWED_CATEGORIES = {"aim", "esp", "body", "weapons", "hologram", "skin"}
+CATALOG_MODES = {"basic", "vsp"}
 VESPER_IPA_DOWNLOAD_URL = "https://github.com/vogarf816-debug/extrenal/releases/latest/download/VESPER-Build-49-unsigned.ipa"
 
 app = Flask(__name__, static_folder=str(ROOT / "static"), static_url_path="/static")
@@ -47,15 +48,18 @@ _DB_INITIALIZED: set[str] = set()
 
 def _initialize_database(conn):
     conn.execute("""CREATE TABLE IF NOT EXISTS patches (
-        id TEXT PRIMARY KEY, name TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'vesper', category TEXT NOT NULL DEFAULT 'aim', game TEXT NOT NULL,
+        id TEXT NOT NULL, name TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'vesper', catalog_mode TEXT NOT NULL DEFAULT 'basic', category TEXT NOT NULL DEFAULT 'aim', game TEXT NOT NULL,
         bundle_id TEXT NOT NULL, target_path TEXT NOT NULL, target_paths TEXT NOT NULL DEFAULT '[]', filename TEXT NOT NULL,
         stored_filename TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL,
         enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0,
-        version TEXT NOT NULL, image_filename TEXT NOT NULL DEFAULT '', status_text TEXT NOT NULL DEFAULT 'NO STATUS', sort_order INTEGER NOT NULL DEFAULT 1000, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
+        version TEXT NOT NULL, image_filename TEXT NOT NULL DEFAULT '', status_text TEXT NOT NULL DEFAULT 'NO STATUS', sort_order INTEGER NOT NULL DEFAULT 1000, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY(id, owner, catalog_mode)
     )""")
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(patches)")}
     if "owner" not in columns:
         conn.execute("ALTER TABLE patches ADD COLUMN owner TEXT NOT NULL DEFAULT 'vesper'")
+    if "catalog_mode" not in columns:
+        conn.execute("ALTER TABLE patches ADD COLUMN catalog_mode TEXT NOT NULL DEFAULT 'basic'")
     if "category" not in columns:
         conn.execute("ALTER TABLE patches ADD COLUMN category TEXT NOT NULL DEFAULT 'aim'")
     if "image_filename" not in columns:
@@ -66,6 +70,21 @@ def _initialize_database(conn):
         conn.execute("ALTER TABLE patches ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 1000")
     if "target_paths" not in columns:
         conn.execute("ALTER TABLE patches ADD COLUMN target_paths TEXT NOT NULL DEFAULT '[]'")
+    primary_key = [row["name"] for row in sorted(conn.execute("PRAGMA table_info(patches)"), key=lambda row: row["pk"]) if row["pk"]]
+    if primary_key == ["id"]:
+        conn.execute("""CREATE TABLE patches_v2 (
+            id TEXT NOT NULL, name TEXT NOT NULL, owner TEXT NOT NULL DEFAULT 'vesper', catalog_mode TEXT NOT NULL DEFAULT 'basic', category TEXT NOT NULL DEFAULT 'aim', game TEXT NOT NULL,
+            bundle_id TEXT NOT NULL, target_path TEXT NOT NULL, target_paths TEXT NOT NULL DEFAULT '[]', filename TEXT NOT NULL,
+            stored_filename TEXT NOT NULL, sha256 TEXT NOT NULL, size INTEGER NOT NULL,
+            enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0,
+            version TEXT NOT NULL, image_filename TEXT NOT NULL DEFAULT '', status_text TEXT NOT NULL DEFAULT 'NO STATUS', sort_order INTEGER NOT NULL DEFAULT 1000, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL,
+            PRIMARY KEY(id, owner, catalog_mode)
+        )""")
+        conn.execute("""INSERT INTO patches_v2(id,name,owner,catalog_mode,category,game,bundle_id,target_path,target_paths,filename,stored_filename,sha256,size,enabled,paused,version,image_filename,status_text,sort_order,created_at,updated_at)
+            SELECT id,name,owner,catalog_mode,category,game,bundle_id,target_path,target_paths,filename,stored_filename,sha256,size,enabled,paused,version,image_filename,status_text,sort_order,created_at,updated_at FROM patches""")
+        conn.execute("DROP TABLE patches")
+        conn.execute("ALTER TABLE patches_v2 RENAME TO patches")
+    conn.execute("UPDATE patches SET catalog_mode='basic' WHERE catalog_mode NOT IN ('basic','vsp') OR catalog_mode IS NULL")
     conn.execute("""CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY, value TEXT NOT NULL
     )""")
@@ -102,7 +121,8 @@ def _initialize_database(conn):
         conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES('global_paused', '0')")
     if "global_paused_vesper" not in setting_keys:
         conn.execute("INSERT OR IGNORE INTO settings(key, value) SELECT 'global_paused_vesper', value FROM settings WHERE key='global_paused'")
-    conn.execute("CREATE INDEX IF NOT EXISTS idx_patches_owner_order ON patches(owner, category, game, sort_order, name)")
+    conn.execute("DROP INDEX IF EXISTS idx_patches_owner_order")
+    conn.execute("CREATE INDEX idx_patches_owner_order ON patches(owner, catalog_mode, category, game, sort_order, name)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_client_sessions_expires ON client_sessions(expires_at)")
     conn.commit()
@@ -401,9 +421,25 @@ def save_resellers():
     return jsonify(payload)
 
 
+def normalize_catalog_mode(value=None):
+    mode = str(value or "basic").strip().lower()
+    if mode not in CATALOG_MODES:
+        abort(400, "catalog_mode must be basic or vsp")
+    return mode
+
+
+def catalog_patch_dir(mode):
+    return PATCH_DIR if mode == "basic" else PATCH_DIR / "vsp"
+
+
+def catalog_image_dir(mode):
+    return IMAGE_DIR if mode == "basic" else IMAGE_DIR / "vsp"
+
+
 def public_row(row):
     owner = str(row["owner"] or "vesper")
-    tenant_query = f"?tenant={owner}"
+    mode = row["catalog_mode"] if "catalog_mode" in row.keys() else "basic"
+    tenant_query = f"?tenant={owner}&catalog_mode={mode}"
     image_url = f"/api/patches/{row['id']}/image{tenant_query}" if row["image_filename"] else None
     try:
         target_paths = json.loads(row["target_paths"] or "[]")
@@ -412,7 +448,7 @@ def public_row(row):
     target_paths = [str(path).strip() for path in target_paths if str(path).strip()]
     if not target_paths and row["target_path"]:
         target_paths = [row["target_path"]]
-    return {**dict(row), "target_paths": target_paths, "enabled": bool(row["enabled"]), "paused": bool(row["paused"]), "download_url": f"/api/patches/{row['id']}/download{tenant_query}", "image_url": image_url}
+    return {**dict(row), "catalog_mode": mode, "target_paths": target_paths, "enabled": bool(row["enabled"]), "paused": bool(row["paused"]), "download_url": f"/api/patches/{row['id']}/download{tenant_query}", "image_url": image_url}
 
 
 def global_paused(conn, tenant="vesper"):
@@ -804,10 +840,11 @@ def server_package_passwords(tenant):
 @client_auth_required
 def list_patches():
     conn = db(); scope = requested_tenant(); paused = global_paused(conn, scope)
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
     if is_superuser() and request.args.get("tenant") is None:
-        rows = conn.execute("SELECT * FROM patches ORDER BY category, game, sort_order, name").fetchall()
+        rows = conn.execute("SELECT * FROM patches WHERE catalog_mode=? ORDER BY category, game, sort_order, name", (mode,)).fetchall()
     else:
-        rows = conn.execute("SELECT * FROM patches WHERE owner=? ORDER BY category, game, sort_order, name", (scope,)).fetchall()
+        rows = conn.execute("SELECT * FROM patches WHERE owner=? AND catalog_mode=? ORDER BY category, game, sort_order, name", (scope, mode)).fetchall()
     conn.close()
     all_patches = [public_row(r) for r in rows]
     active_patches = [] if paused else [p for p in all_patches if p["enabled"] and not p["paused"]]
@@ -815,6 +852,7 @@ def list_patches():
     response = jsonify(
         version=9,
         tenant=tenant,
+        catalog_mode=mode,
         global_paused=paused,
         patches=active_patches,
         all_patches=all_patches,
@@ -827,32 +865,37 @@ def list_patches():
 @app.get("/api/patches/<patch_id>/download")
 @client_auth_required
 def download_patch(patch_id):
-    conn = db(); scope = requested_tenant(); paused = global_paused(conn, scope); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, scope)).fetchone(); conn.close()
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
+    conn = db(); scope = requested_tenant(); paused = global_paused(conn, scope); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, scope, mode)).fetchone(); conn.close()
     if paused or not row or not row["enabled"] or row["paused"]:
         abort(404)
-    path = PATCH_DIR / row["stored_filename"]
+    file_dir = catalog_patch_dir(mode)
+    path = file_dir / row["stored_filename"]
     if not path.is_file(): abort(404)
-    return send_from_directory(PATCH_DIR, row["stored_filename"], as_attachment=True, download_name=row["filename"])
+    return send_from_directory(file_dir, row["stored_filename"], as_attachment=True, download_name=row["filename"])
 
 
 @app.get("/api/patches/<patch_id>/image")
 def patch_image(patch_id):
-    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, requested_tenant())).fetchone(); conn.close()
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
+    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, requested_tenant(), mode)).fetchone(); conn.close()
     if not row or not row["enabled"] or row["paused"] or not row["image_filename"]:
         abort(404)
-    path = IMAGE_DIR / row["image_filename"]
+    image_dir = catalog_image_dir(mode)
+    path = image_dir / row["image_filename"]
     if not path.is_file(): abort(404)
-    return send_from_directory(IMAGE_DIR, row["image_filename"])
+    return send_from_directory(image_dir, row["image_filename"])
 
 
 @app.get("/api/admin/patches")
 @auth_required
 def admin_patches():
     scope = requested_tenant(); conn = db(); paused = global_paused(conn, scope)
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
     if is_superuser() and request.args.get("tenant") is None:
-        rows = conn.execute("SELECT * FROM patches ORDER BY category, game, sort_order, name").fetchall()
+        rows = conn.execute("SELECT * FROM patches WHERE catalog_mode=? ORDER BY category, game, sort_order, name", (mode,)).fetchall()
     else:
-        rows = conn.execute("SELECT * FROM patches WHERE owner=? ORDER BY category, game, sort_order, name", (scope,)).fetchall()
+        rows = conn.execute("SELECT * FROM patches WHERE owner=? AND catalog_mode=? ORDER BY category, game, sort_order, name", (scope, mode)).fetchall()
     conn.close()
     return jsonify(tenant=scope, global_paused=paused, patches=[public_row(r) for r in rows])
 
@@ -879,6 +922,7 @@ def set_admin_state():
 def upload_patch():
     required = ["id", "name", "game", "bundle_id", "version"]
     if not all(request.form.get(k) for k in required): return jsonify(error="missing metadata"), 400
+    mode = normalize_catalog_mode(request.form.get("catalog_mode"))
     raw_target_paths = [request.form.get("target_path", ""), request.form.get("target_path_2", "")]
     target_paths = []
     for path in raw_target_paths:
@@ -903,8 +947,8 @@ def upload_patch():
     raw = uploaded.read()
     if not raw.startswith(b"3105PATCH\x00"): return jsonify(error="invalid 3105 package header"), 400
     digest = hashlib.sha256(raw).hexdigest(); stored = f"{patch_id}-{digest[:12]}.3105"
-    PATCH_DIR.mkdir(parents=True, exist_ok=True); (PATCH_DIR / stored).write_bytes(raw)
     image_filename = ""
+    image_raw = None
     image = request.files.get("image")
     if image and image.filename:
         image_raw = image.read()
@@ -919,22 +963,23 @@ def upload_patch():
             return jsonify(error="image must be PNG, JPEG, or WebP"), 400
         image_digest = hashlib.sha256(image_raw).hexdigest()
         image_filename = f"{patch_id}-cover-{image_digest[:12]}.{extension}"
-        IMAGE_DIR.mkdir(parents=True, exist_ok=True); (IMAGE_DIR / image_filename).write_bytes(image_raw)
     owner = requested_tenant()
     now = int(time.time()); conn = db()
-    existing = conn.execute("SELECT owner FROM patches WHERE id=?", (patch_id,)).fetchone()
-    if existing and existing["owner"] != owner:
-        conn.close()
-        try: (PATCH_DIR / stored).unlink()
+    previous = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, owner, mode)).fetchone()
+    patch_dir = catalog_patch_dir(mode); patch_dir.mkdir(parents=True, exist_ok=True); (patch_dir / stored).write_bytes(raw)
+    image_dir = catalog_image_dir(mode)
+    if image_raw is not None:
+        image_dir.mkdir(parents=True, exist_ok=True); (image_dir / image_filename).write_bytes(image_raw)
+    conn.execute("""INSERT INTO patches(id,name,owner,catalog_mode,category,game,bundle_id,target_path,target_paths,filename,stored_filename,sha256,size,version,image_filename,status_text,sort_order,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id,owner,catalog_mode) DO UPDATE SET name=excluded.name,category=excluded.category,game=excluded.game,bundle_id=excluded.bundle_id,target_path=excluded.target_path,target_paths=excluded.target_paths,filename=excluded.filename,stored_filename=excluded.stored_filename,sha256=excluded.sha256,size=excluded.size,version=excluded.version,image_filename=CASE WHEN excluded.image_filename != '' THEN excluded.image_filename ELSE patches.image_filename END,status_text=excluded.status_text,sort_order=excluded.sort_order,updated_at=excluded.updated_at""",
+        (patch_id, request.form["name"], owner, mode, category, request.form["game"], bundle, target_paths[0] if target_paths else "", json.dumps(target_paths), filename, stored, digest, len(raw), request.form["version"], image_filename, status_text, sort_order, now, now))
+    conn.commit(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, owner, mode)).fetchone(); conn.close()
+    if previous and previous["stored_filename"] != stored:
+        try: (patch_dir / previous["stored_filename"]).unlink()
         except FileNotFoundError: pass
-        if image_filename:
-            try: (IMAGE_DIR / image_filename).unlink()
-            except FileNotFoundError: pass
-        return jsonify(error="patch id belongs to another tenant"), 409
-    conn.execute("""INSERT INTO patches(id,name,owner,category,game,bundle_id,target_path,target_paths,filename,stored_filename,sha256,size,version,image_filename,status_text,sort_order,created_at,updated_at)
-        VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,owner=excluded.owner,category=excluded.category,game=excluded.game,bundle_id=excluded.bundle_id,target_path=excluded.target_path,target_paths=excluded.target_paths,filename=excluded.filename,stored_filename=excluded.stored_filename,sha256=excluded.sha256,size=excluded.size,version=excluded.version,image_filename=CASE WHEN excluded.image_filename != '' THEN excluded.image_filename ELSE patches.image_filename END,status_text=excluded.status_text,sort_order=excluded.sort_order,updated_at=excluded.updated_at""",
-        (patch_id, request.form["name"], owner, category, request.form["game"], bundle, target_paths[0] if target_paths else "", json.dumps(target_paths), filename, stored, digest, len(raw), request.form["version"], image_filename, status_text, sort_order, now, now))
-    conn.commit(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, owner)).fetchone(); conn.close()
+    if previous and image_raw is not None and previous["image_filename"] and previous["image_filename"] != image_filename:
+        try: (image_dir / previous["image_filename"]).unlink()
+        except FileNotFoundError: pass
     return jsonify(patch=public_row(row)), 201
 
 
@@ -942,6 +987,7 @@ def upload_patch():
 @auth_required
 def patch_state(patch_id):
     body = request.get_json(silent=True) or {}
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
     fields = {k: int(bool(body[k])) for k in ("enabled", "paused") if k in body}
     if "status_text" in body:
         status_text = str(body["status_text"]).strip() or "NO STATUS"
@@ -953,22 +999,23 @@ def patch_state(patch_id):
         if not 0 <= sort_order <= 9999: return jsonify(error="order number must be between 0 and 9999"), 400
         fields["sort_order"] = sort_order
     if not fields: return jsonify(error="send enabled, paused, status_text, and/or sort_order"), 400
-    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, requested_tenant())).fetchone()
+    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, requested_tenant(), mode)).fetchone()
     if not row: conn.close(); abort(404)
-    conn.execute("UPDATE patches SET " + ", ".join(f"{k}=?" for k in fields) + ", updated_at=? WHERE id=? AND owner=?", (*fields.values(), int(time.time()), patch_id, requested_tenant())); conn.commit()
-    row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, requested_tenant())).fetchone(); conn.close(); return jsonify(patch=public_row(row))
+    conn.execute("UPDATE patches SET " + ", ".join(f"{k}=?" for k in fields) + ", updated_at=? WHERE id=? AND owner=? AND catalog_mode=?", (*fields.values(), int(time.time()), patch_id, requested_tenant(), mode)); conn.commit()
+    row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, requested_tenant(), mode)).fetchone(); conn.close(); return jsonify(patch=public_row(row))
 
 
 @app.delete("/api/admin/patches/<patch_id>")
 @auth_required
 def delete_patch(patch_id):
-    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=?", (patch_id, requested_tenant())).fetchone()
+    mode = normalize_catalog_mode(request.args.get("catalog_mode"))
+    conn = db(); row = conn.execute("SELECT * FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, requested_tenant(), mode)).fetchone()
     if not row: conn.close(); abort(404)
-    conn.execute("DELETE FROM patches WHERE id=? AND owner=?", (patch_id, requested_tenant())); conn.commit(); conn.close()
-    try: (PATCH_DIR / row["stored_filename"]).unlink()
+    conn.execute("DELETE FROM patches WHERE id=? AND owner=? AND catalog_mode=?", (patch_id, requested_tenant(), mode)); conn.commit(); conn.close()
+    try: (catalog_patch_dir(mode) / row["stored_filename"]).unlink()
     except FileNotFoundError: pass
     if row["image_filename"]:
-        try: (IMAGE_DIR / row["image_filename"]).unlink()
+        try: (catalog_image_dir(mode) / row["image_filename"]).unlink()
         except FileNotFoundError: pass
     return jsonify(ok=True)
 

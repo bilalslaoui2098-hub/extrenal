@@ -17,6 +17,7 @@ import Foundation
 
 struct VesperDashManifest: Decodable {
     let version: Int
+    let catalog_mode: String?
     let global_paused: Bool
     let patches: [RemotePatch]
     let all_patches: [RemotePatch]?
@@ -44,6 +45,7 @@ struct VesperReleasePolicy: Decodable {
 
 struct RemotePatch: Codable, Identifiable, Sendable {
     let id: String
+    let catalog_mode: String?
     let name: String
     let category: String?
     let game: String
@@ -59,6 +61,14 @@ struct RemotePatch: Codable, Identifiable, Sendable {
     let sort_order: Int?
     let enabled: Bool
     let paused: Bool
+
+    var normalizedCatalogMode: String {
+        (catalog_mode ?? "basic").lowercased() == "vsp" ? "vsp" : "basic"
+    }
+
+    var catalogIdentity: String {
+        [normalizedCatalogMode, id, bundle_id.lowercased(), sha256.lowercased()].joined(separator: "|")
+    }
 
     var normalizedCategory: String {
         let value = (category ?? "aim").lowercased()
@@ -144,8 +154,13 @@ enum VesperDashRemoteSync {
         return destination
     }
 
-    static func fetchManifest(sessionToken: String) async throws -> VesperDashManifest {
-        var request = URLRequest(url: manifestURL)
+    static func fetchManifest(sessionToken: String, catalogMode: String = "basic") async throws -> VesperDashManifest {
+        guard var components = URLComponents(url: manifestURL, resolvingAgainstBaseURL: false) else {
+            throw URLError(.badURL)
+        }
+        components.queryItems = [URLQueryItem(name: "catalog_mode", value: catalogMode == "vsp" ? "vsp" : "basic")]
+        guard let url = components.url else { throw URLError(.badURL) }
+        var request = URLRequest(url: url)
         request.timeoutInterval = 15
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")

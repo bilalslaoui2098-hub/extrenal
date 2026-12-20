@@ -31,6 +31,10 @@ struct ContentView: View {
         selectedPatchGame == "max" ? "com.dts.freefiremax" : "com.dts.freefireth"
     }
 
+    private var selectedCatalogMode: String {
+        vspEnabled ? "vsp" : "basic"
+    }
+
     private var selectedPatchGameTitle: String {
         selectedPatchGame == "max" ? "FREE FIRE MAX" : "FF NORMAL"
     }
@@ -41,7 +45,7 @@ struct ContentView: View {
 
     private var selectedAimPatchIsActive: Bool {
         let bundleID = selectedPatchBundleID
-        let remoteIsActive = patchStore.remoteEntries(category: "aim", bundleID: bundleID)
+        let remoteIsActive = patchStore.remoteEntries(category: "aim", bundleID: bundleID, catalogMode: selectedCatalogMode)
             .contains { patchStore.isRemotePatchActive($0) }
         let localFiles = selectedPatchGame == "max" ? maxPatchFiles : normalPatchFiles
         let localIsActive = localFiles.contains {
@@ -78,7 +82,7 @@ struct ContentView: View {
         }
         .onAppear {
             syncPatchStates()
-            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
+            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), catalogMode: selectedCatalogMode, showCompletionAlert: false)
             startRemoteStateChecks()
         }
         .onChange(of: patchStore.isBusy) { isBusy in
@@ -93,7 +97,14 @@ struct ContentView: View {
             }
         }
         .onChange(of: licenseManager.clientSessionRevision) { _ in
-            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
+            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), catalogMode: selectedCatalogMode, showCompletionAlert: false)
+        }
+        .onChange(of: vspEnabled) { isEnabled in
+            patchStore.syncVesperDash(
+                sessionToken: licenseManager.clientSessionToken(),
+                catalogMode: isEnabled ? "vsp" : "basic",
+                showCompletionAlert: false
+            )
         }
         .onDisappear {
             remoteSyncTask?.cancel()
@@ -112,7 +123,7 @@ struct ContentView: View {
             }
             guard phase == .active, !patchOperationBusy else { return }
             syncPatchStates()
-            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
+            patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), catalogMode: selectedCatalogMode, showCompletionAlert: false)
         }
     }
 
@@ -123,7 +134,7 @@ struct ContentView: View {
                 try? await Task.sleep(for: .seconds(30))
                 guard !Task.isCancelled else { return }
                 guard scenePhase == .active, !patchOperationBusy else { continue }
-                patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), showCompletionAlert: false)
+                patchStore.syncVesperDash(sessionToken: licenseManager.clientSessionToken(), catalogMode: selectedCatalogMode, showCompletionAlert: false)
             }
         }
     }
@@ -197,9 +208,7 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             patchGameSelector
-            if !hasRemoteVSPPatch {
-                vspCard
-            }
+            aimCatalogSelector
             patchOptions(
                 files: selectedPatchGame == "max" ? maxPatchFiles : normalPatchFiles,
                 category: "aim",
@@ -208,29 +217,50 @@ struct ContentView: View {
                 targetBundleID: selectedPatchBundleID
             )
         }
+        .animation(.spring(response: 0.36, dampingFraction: 0.82), value: vspEnabled)
     }
 
-    private var hasRemoteVSPPatch: Bool {
-        patchStore.remoteEntries(category: "aim", bundleID: selectedPatchBundleID).contains { remote in
-            remote.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "vsp"
-                || remote.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "vsp"
-        }
-    }
-
-    /// VSP catalog switch: always available in Aimbot; when the dashboard catalog
-    /// has an uploaded VSP package, that remote entry takes over automatically.
-    private var vspCard: some View {
-        VesperCard(icon: "bolt.shield.fill", title: "VSP", subtitle: "VSP catalog control") {
-            VesperRow(
-                title: "VSP",
-                subtitle: vspEnabled ? "VSP catalog switch is ON" : "VSP catalog switch is OFF"
-            ) {
-                Toggle("", isOn: $vspEnabled.animation(.spring(response: 0.30, dampingFraction: 0.80)))
-                    .labelsHidden()
-                    .toggleStyle(VesperToggleStyle())
-                    .accessibilityLabel("VSP")
+    private var aimCatalogSelector: some View {
+        VesperCard(
+            icon: "square.split.2x1.fill",
+            title: "PATCH MODE",
+            subtitle: vspEnabled ? "Separate VSP catalog from VesperDash" : "Standard Basic catalog from VesperDash"
+        ) {
+            HStack(spacing: 8) {
+                catalogModeButton(title: "BASIC MODE", subtitle: "Standard", isVSP: false)
+                catalogModeButton(title: "VSP MODE", subtitle: "Separate catalog", isVSP: true)
             }
+            .padding(6)
+            .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         }
+    }
+
+    private func catalogModeButton(title: String, subtitle: String, isVSP: Bool) -> some View {
+        let isSelected = vspEnabled == isVSP
+        return Button {
+            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                vspEnabled = isVSP
+            }
+        } label: {
+            VStack(spacing: 5) {
+                Text(title)
+                    .font(.system(size: 10, weight: .black, design: .rounded))
+                    .tracking(0.55)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+                Text(subtitle)
+                    .font(.system(size: 9, weight: .medium, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+            }
+            .foregroundStyle(isSelected ? AppTheme.paper : AppTheme.paper.opacity(0.58))
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .background(isSelected ? AppTheme.accent.opacity(0.22) : Color.clear, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).stroke(isSelected ? AppTheme.accent.opacity(0.82) : Color.clear, lineWidth: 1))
+            .scaleEffect(isSelected ? 1 : 0.98)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var bodyWeaponsTab: some View {
@@ -457,11 +487,12 @@ struct ContentView: View {
         case "weapons": cardSubtitle = "Weapon patch configuration"
         default: cardSubtitle = "Visual patch configuration"
         }
-        let remotePatches = patchStore.remoteEntries(category: category, bundleID: targetBundleID)
+        let catalogMode = category == "aim" ? selectedCatalogMode : "basic"
+        let remotePatches = patchStore.remoteEntries(category: category, bundleID: targetBundleID, catalogMode: catalogMode)
         return VesperCard(icon: categoryIcon, title: sectionTitle, subtitle: cardSubtitle) {
             VStack(spacing: 0) {
                 if !remotePatches.isEmpty {
-                    ForEach(Array(remotePatches.enumerated()), id: \.element.id) { index, remote in
+                    ForEach(Array(remotePatches.enumerated()), id: \.element.catalogIdentity) { index, remote in
                         let color = index.isMultiple(of: 2) ? AppTheme.accent : AppTheme.secondaryAccent
                         let remoteKey = patchStore.remotePatchKey(for: remote)
                         patchCard(

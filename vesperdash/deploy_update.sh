@@ -43,7 +43,7 @@ trap handle_error ERR
 [[ -x "$VENV_PYTHON" ]] || fail "Missing VesperDash virtualenv at /opt/vesperdash/venv."
 [[ -r "$ENV_FILE" && ! -L "$ENV_FILE" ]] || fail "Missing or unsafe $ENV_FILE."
 [[ -r /dev/tty && -w /dev/tty ]] || fail "Run from the VPS interactive terminal."
-for command in curl tar systemctl python3; do command -v "$command" >/dev/null || fail "Required command not found: $command"; done
+for command in systemctl python3 realpath curl; do command -v "$command" >/dev/null || fail "Required command not found: $command"; done
 
 python3 - "$ENV_FILE" <<'PY'
 import json, shlex, sys
@@ -97,22 +97,15 @@ fi
 read -r -p 'Deploy the authenticated server update now? Type DEPLOY: ' deploy_answer </dev/tty
 [[ "$deploy_answer" == "DEPLOY" ]] || { echo 'Cancelled; no application files were changed.'; exit 0; }
 
-ARCHIVE="$TMP_DIR/source.tar.gz"
-if [[ "$REF" =~ ^[0-9a-fA-F]{40}$ ]]; then
-  SOURCE_URL="https://github.com/$REPO/archive/$REF.tar.gz"
-else
-  SOURCE_URL="https://github.com/$REPO/archive/refs/heads/$REF.tar.gz"
-fi
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 120 -o "$ARCHIVE" "$SOURCE_URL"
-mkdir -p "$TMP_DIR/source"
-tar -xzf "$ARCHIVE" --strip-components=1 --no-same-owner --no-same-permissions -C "$TMP_DIR/source"
-SOURCE_DIR="$TMP_DIR/source/vesperdash"
-[[ -f "$SOURCE_DIR/server.py" && -f "$SOURCE_DIR/requirements.txt" && -f "$SOURCE_DIR/test_security.py" && -f "$SOURCE_DIR/static/index.html" ]] || fail "Selected GitHub ref is missing secure server files."
+[[ -n "${VESPERDASH_SOURCE_DIR:-}" ]] || fail "Set VESPERDASH_SOURCE_DIR to the vesperdash folder in your authenticated repository clone."
+SOURCE_DIR="$(realpath -e -- "$VESPERDASH_SOURCE_DIR")" || fail "Could not resolve VESPERDASH_SOURCE_DIR."
+SOURCE_ROOT="$(dirname -- "$SOURCE_DIR")"
+[[ -f "$SOURCE_DIR/server.py" && -f "$SOURCE_DIR/requirements.txt" && -f "$SOURCE_DIR/test_security.py" && -f "$SOURCE_DIR/test_catalog_modes.py" && -f "$SOURCE_DIR/static/index.html" ]] || fail "Local source is missing required VesperDash files."
 
 (
-  cd "$TMP_DIR/source"
+  cd "$SOURCE_ROOT"
   "$VENV_PYTHON" -m py_compile vesperdash/server.py
-  "$VENV_PYTHON" -m unittest vesperdash.test_security vesperdash.test_legacy_api -v
+  "$VENV_PYTHON" -m unittest vesperdash.test_security vesperdash.test_legacy_api vesperdash.test_catalog_modes vesperdash.test_release_policy -v
 )
 "$VENV_PYTHON" -m pip install --disable-pip-version-check -r "$SOURCE_DIR/requirements.txt"
 

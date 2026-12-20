@@ -4,7 +4,8 @@ set -Eeuo pipefail
 APP_DIR="${VESPERDASH_APP_DIR:-/opt/vesperdash/app}"
 STATIC_DIR="$APP_DIR/static"
 TARGET="$STATIC_DIR/index.html"
-SOURCE_URL="https://raw.githubusercontent.com/vogarf816-debug/extrenal/main/vesperdash/static/index.html"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+SOURCE_FILE="${VESPERDASH_STATIC_FILE:-$SCRIPT_DIR/static/index.html}"
 BACKUP_DIR="/opt/vesperdash/backups"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "Run as root: use sudo." >&2; exit 1; }
@@ -13,11 +14,13 @@ BACKUP_DIR="/opt/vesperdash/backups"
 TMP_FILE="$(mktemp "$STATIC_DIR/.index.html.XXXXXX")"
 cleanup() { rm -f "$TMP_FILE"; }
 trap cleanup EXIT
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 60 -o "$TMP_FILE" "$SOURCE_URL"
+[[ -f "$SOURCE_FILE" && ! -L "$SOURCE_FILE" ]] || { echo "Local dashboard source not found at $SOURCE_FILE." >&2; exit 1; }
+cp -- "$SOURCE_FILE" "$TMP_FILE"
 
 grep -q 'id="patchGameFilter"' "$TMP_FILE"
 grep -q 'Free Fire MAX' "$TMP_FILE"
 grep -q 'com.dts.freefiremax' "$TMP_FILE"
+grep -q 'catalog_mode' "$TMP_FILE"
 
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$BACKUP_DIR"

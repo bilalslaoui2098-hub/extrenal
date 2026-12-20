@@ -5,7 +5,6 @@ ENV_FILE="/etc/vesperdash.env"
 SERVICE="vesperdash"
 APP_DIR="${VESPERDASH_APP_DIR:-/opt/vesperdash/app}"
 STATIC_FILE="$APP_DIR/static/index.html"
-STATIC_URL="https://raw.githubusercontent.com/vogarf816-debug/extrenal/main/vesperdash/static/index.html"
 BACKUP_DIR="/opt/vesperdash/backups"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "Run this command as root (use sudo)." >&2; exit 1; }
@@ -59,11 +58,11 @@ rollback_on_exit() {
 }
 trap rollback_on_exit EXIT
 
-curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 --max-time 60 -o "$NEW_INDEX" "$STATIC_URL"
+cp -- "$STATIC_FILE" "$NEW_INDEX"
 grep -q 'id="username"' "$NEW_INDEX"
 grep -q 'id="password"' "$NEW_INDEX"
 if grep -Eqi 'Use legacy admin token|X-Admin-Token|id="token"' "$NEW_INDEX"; then
-  echo "Downloaded dashboard page still contains a legacy token prompt; refusing to install it." >&2
+  echo "Installed dashboard page still contains a legacy token prompt; refusing to reset credentials." >&2
   exit 1
 fi
 

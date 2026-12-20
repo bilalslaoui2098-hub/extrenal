@@ -149,9 +149,12 @@ final class PatchProjectStore: ObservableObject {
     @Published var alert: PatchStoreAlert?
     @Published var unlockErrorKey: String?
     private var digestCache: [String: String] = [:]
-    private var lastManifestFingerprint = ""
+    private var lastManifestFingerprints: [String: String] = [:]
     private var preparedRemoteProjects: [String: PatchProject] = [:]
     private var remotePreparationGeneration = 0
+    private var remoteCatalogEntries: [String: [RemotePatch]] = [:]
+    private var activeSyncMode = "basic"
+    private var pendingSyncRequest: (sessionToken: String, catalogMode: String)?
 
     private struct PendingUnlock {
         let data: Data
@@ -192,8 +195,18 @@ final class PatchProjectStore: ObservableObject {
 
     /// Fetch catalog metadata only. Package payloads are fetched by the user's
     /// explicit INJECT action and are never installed as .3105 files.
-    func syncVesperDash(sessionToken: String?, showCompletionAlert: Bool = true) {
-        guard !isBusy, let sessionToken, !sessionToken.isEmpty else { return }
+    func syncVesperDash(
+        sessionToken: String?,
+        catalogMode: String = "basic",
+        showCompletionAlert: Bool = true
+    ) {
+        let selectedMode = catalogMode == "vsp" ? "vsp" : "basic"
+        guard let sessionToken, !sessionToken.isEmpty else { return }
+        if isBusy {
+            pendingSyncRequest = selectedMode == activeSyncMode ? nil : (sessionToken, selectedMode)
+            return
+        }
+        activeSyncMode = selectedMode
         isBusy = true
         hasManifestSyncError = false
         performAuthoritativeResetIfNeeded()
@@ -208,18 +221,28 @@ final class PatchProjectStore: ObservableObject {
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
             do {
-                let manifest = try await self.fetchManifestWithRetry(sessionToken: sessionToken)
+                let manifest = try await self.fetchManifestWithRetry(sessionToken: sessionToken, catalogMode: selectedMode)
                 let catalog = manifest.all_patches ?? manifest.patches
                 let fingerprint = await self.manifestFingerprint(for: manifest)
-                guard await self.shouldProcessManifest(fingerprint) else {
-                    return
-                }
+                let selectedChanged = await self.shouldProcessManifest(fingerprint, catalogMode: selectedMode)
                 await self.applyRemoteState(paused: manifest.global_paused)
-                await self.applyRemoteEntries(catalog)
-                await self.pruneDownloadedRemotePackages(catalog)
+                if selectedChanged {
+                    _ = await self.applyRemoteEntries(catalog, catalogMode: selectedMode)
+                }
+                if selectedMode == "vsp" {
+                    let basicManifest = try await self.fetchManifestWithRetry(sessionToken: sessionToken, catalogMode: "basic")
+                    let basicFingerprint = await self.manifestFingerprint(for: basicManifest)
+                    let basicChanged = await self.shouldProcessManifest(basicFingerprint, catalogMode: "basic")
+                    if basicChanged {
+                        await self.applyRemoteState(paused: basicManifest.global_paused)
+                        _ = await self.applyRemoteEntries(basicManifest.all_patches ?? basicManifest.patches, catalogMode: "basic")
+                    }
+                }
+                let combinedCatalog = await self.currentRemoteEntries()
+                await self.pruneDownloadedRemotePackages(combinedCatalog)
                 await self.finishRemoteSync(
                     showCompletionAlert: showCompletionAlert,
-                    patchCount: manifest.patches.count
+                    patchCount: catalog.count
                 )
             } catch {
                 await self.failRemoteSync()
@@ -227,11 +250,11 @@ final class PatchProjectStore: ObservableObject {
         }
     }
 
-    private func fetchManifestWithRetry(sessionToken: String) async throws -> VesperDashManifest {
+    private func fetchManifestWithRetry(sessionToken: String, catalogMode: String) async throws -> VesperDashManifest {
         var lastError: Error?
         for attempt in 0..<3 {
             do {
-                return try await VesperDashRemoteSync.fetchManifest(sessionToken: sessionToken)
+                return try await VesperDashRemoteSync.fetchManifest(sessionToken: sessionToken, catalogMode: catalogMode)
             } catch is DecodingError {
                 throw PatchPackageError.remoteImportFailed
             } catch let error as ManifestHTTPError {
@@ -247,7 +270,8 @@ final class PatchProjectStore: ObservableObject {
     }
 
     func remotePatchKey(for remote: RemotePatch) -> String {
-        [remote.id, remote.bundle_id.lowercased(), remote.sha256.lowercased()].joined(separator: "|")
+        let identity = [remote.id, remote.bundle_id.lowercased(), remote.sha256.lowercased()]
+        return (remote.normalizedCatalogMode == "vsp" ? ["vsp"] + identity : identity).joined(separator: "|")
     }
 
     func hasPreparedRemoteProject(for remote: RemotePatch) -> Bool {
@@ -274,6 +298,7 @@ final class PatchProjectStore: ObservableObject {
     func rememberRemoteProject(_ remote: RemotePatch, projectID: UUID) {
         let relatedEntries = remoteEntries.filter {
             $0.bundle_id == remote.bundle_id &&
+            $0.normalizedCatalogMode == remote.normalizedCatalogMode &&
             $0.sha256.caseInsensitiveCompare(remote.sha256) == .orderedSame
         }
         for entry in relatedEntries {
@@ -286,6 +311,7 @@ final class PatchProjectStore: ObservableObject {
     func discardRemoteProjectMapping(for remote: RemotePatch) {
         let relatedEntries = remoteEntries.filter {
             $0.bundle_id == remote.bundle_id &&
+            $0.normalizedCatalogMode == remote.normalizedCatalogMode &&
             $0.sha256.caseInsensitiveCompare(remote.sha256) == .orderedSame
         }
         for entry in relatedEntries {
@@ -298,6 +324,7 @@ final class PatchProjectStore: ObservableObject {
     func finishRemoteActivation(_ remote: RemotePatch) {
         let relatedEntries = remoteEntries.filter {
             $0.bundle_id == remote.bundle_id &&
+            $0.normalizedCatalogMode == remote.normalizedCatalogMode &&
             $0.sha256.caseInsensitiveCompare(remote.sha256) == .orderedSame
         }
         for entry in relatedEntries {
@@ -319,6 +346,7 @@ final class PatchProjectStore: ObservableObject {
     func finishRemoteRestore(_ remote: RemotePatch) {
         let relatedEntries = remoteEntries.filter {
             $0.bundle_id == remote.bundle_id &&
+            $0.normalizedCatalogMode == remote.normalizedCatalogMode &&
             $0.sha256.caseInsensitiveCompare(remote.sha256) == .orderedSame
         }
         for entry in relatedEntries {
@@ -350,10 +378,14 @@ final class PatchProjectStore: ObservableObject {
         defer { preparingRemotePatchKeys.remove(key) }
 
         do {
-            let manifest = try await VesperDashRemoteSync.fetchManifest(sessionToken: sessionToken)
+            let manifest = try await VesperDashRemoteSync.fetchManifest(
+                sessionToken: sessionToken,
+                catalogMode: requested.normalizedCatalogMode
+            )
             guard !manifest.global_paused,
                   let remote = manifest.patches.first(where: {
                       $0.id == requested.id &&
+                      $0.normalizedCatalogMode == requested.normalizedCatalogMode &&
                       $0.bundle_id == requested.bundle_id &&
                       $0.sha256.caseInsensitiveCompare(requested.sha256) == .orderedSame &&
                       $0.enabled && !$0.paused
@@ -511,22 +543,38 @@ final class PatchProjectStore: ObservableObject {
     }
 
     private func manifestFingerprint(for manifest: VesperDashManifest) -> String {
-        (manifest.all_patches ?? manifest.patches).map {
+        let mode = manifest.catalog_mode?.lowercased() == "vsp" ? "vsp" : "basic"
+        let entries = (manifest.all_patches ?? manifest.patches).map {
             [$0.id, $0.name, $0.filename, $0.sha256, $0.bundle_id, $0.target_path,
              $0.normalizedTargetPaths.joined(separator: "\u{1F}"),
              $0.category ?? "", $0.version, $0.download_url, $0.image_url ?? "",
              $0.status_text ?? "", $0.sort_order?.description ?? "", $0.enabled.description,
              $0.paused.description].joined(separator: "|")
         }.joined(separator: "\n")
+        return mode + "\n" + entries
     }
 
-    private func shouldProcessManifest(_ fingerprint: String) -> Bool {
-        if lastManifestFingerprint == fingerprint && hasCompletedInitialSync {
-            isBusy = false
+    private func shouldProcessManifest(_ fingerprint: String, catalogMode: String) -> Bool {
+        let mode = catalogMode == "vsp" ? "vsp" : "basic"
+        if lastManifestFingerprints[mode] == fingerprint && hasCompletedInitialSync {
             return false
         }
-        lastManifestFingerprint = fingerprint
+        lastManifestFingerprints[mode] = fingerprint
         return true
+    }
+
+    private func currentRemoteEntries() -> [RemotePatch] {
+        remoteEntries
+    }
+
+    private func runPendingSyncIfNeeded() {
+        guard !isBusy, let request = pendingSyncRequest else { return }
+        pendingSyncRequest = nil
+        syncVesperDash(
+            sessionToken: request.sessionToken,
+            catalogMode: request.catalogMode,
+            showCompletionAlert: false
+        )
     }
 
     private func beginSyncFiles(_ names: [String]) {
@@ -598,19 +646,24 @@ final class PatchProjectStore: ObservableObject {
         if showCompletionAlert {
             alert = PatchStoreAlert(titleKey: "common.done", messageKey: "patch.imported_message")
         }
+        runPendingSyncIfNeeded()
     }
 
     private func applyRemoteState(paused: Bool) {
         isRemoteDisabled = paused
     }
 
-    private func applyRemoteEntries(_ entries: [RemotePatch]) {
+    private func applyRemoteEntries(_ entries: [RemotePatch], catalogMode: String) -> [RemotePatch] {
         var seenEntries = Set<String>()
-        remoteEntries = entries.filter { entry in
+        let selectedMode = catalogMode == "vsp" ? "vsp" : "basic"
+        remoteCatalogEntries[selectedMode] = entries
+        let combinedEntries = remoteCatalogEntries.values.flatMap { $0 }
+        remoteEntries = combinedEntries.filter { entry in
             // The same .3105 payload may intentionally appear in more than
             // one tab (for example ESP and Hologram). Deduplicate only within
             // the same category and target bundle, not by digest alone.
             let key = [
+                entry.normalizedCatalogMode,
                 entry.id,
                 entry.normalizedCategory,
                 entry.bundle_id.lowercased(),
@@ -622,14 +675,20 @@ final class PatchProjectStore: ObservableObject {
         if let data = try? JSONEncoder().encode(remoteEntries) {
             UserDefaults.standard.set(data, forKey: Self.remoteEntriesKey)
         }
+        return remoteEntries
     }
 
     func remoteEntries(category: String, bundleID: String) -> [RemotePatch] {
+        remoteEntries(category: category, bundleID: bundleID, catalogMode: nil)
+    }
+
+    func remoteEntries(category: String, bundleID: String, catalogMode: String?) -> [RemotePatch] {
         remoteEntries
-            .filter {
-                $0.normalizedCategory == category &&
-                $0.bundle_id == bundleID &&
-                (($0.enabled && !$0.paused) || remoteProjectID(for: $0) != nil)
+            .filter { remote in
+                remote.normalizedCategory == category &&
+                remote.bundle_id == bundleID &&
+                (catalogMode.map { remote.normalizedCatalogMode == $0 } ?? true) &&
+                ((remote.enabled && !remote.paused) || remoteProjectID(for: remote) != nil)
             }
             .sorted {
                 if $0.normalizedOrder != $1.normalizedOrder { return $0.normalizedOrder < $1.normalizedOrder }
@@ -777,6 +836,7 @@ final class PatchProjectStore: ObservableObject {
         hasManifestSyncError = true
         remoteSyncMessage = "REMOTE DATA: CHECK FAILED • RETRYING"
         alert = PatchStoreAlert(titleKey: "common.failed", messageKey: "patch.error.remote_import")
+        runPendingSyncIfNeeded()
     }
 
     func create(project: PatchProject, password: String?) {
