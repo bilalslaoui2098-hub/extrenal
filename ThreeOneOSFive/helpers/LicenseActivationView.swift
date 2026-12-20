@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-/// Purple neon popup login: dripping neon crown, glowing VESPER emblem and a single key field.
+/// Clean ULTRA EGO VSP login: a three-second mascot intro followed by the license form.
 struct LicenseActivationView: View {
     @ObservedObject var manager: LicenseManager
     @State private var key = ""
     @State private var entered = false
     @State private var glow = false
+    @State private var showLoginForm = false
+    @State private var introStarted = false
     @State private var shake: CGFloat = 0
     @FocusState private var keyFocused: Bool
 
@@ -16,63 +18,66 @@ struct LicenseActivationView: View {
 
     var body: some View {
         ZStack {
-            PurpleNeonBackdrop()
+            UltraEgoLoginBackground()
 
-            GeometryReader { geo in
-                ScrollView(showsIndicators: false) {
-                    VStack(spacing: 0) {
-                        NeonDrips()
-                            .frame(height: 76)
-                            .padding(.horizontal, -14)
+            if showLoginForm {
+                GeometryReader { geo in
+                    ScrollView(showsIndicators: false) {
+                        VStack(spacing: 0) {
+                            emblem
+                                .padding(.top, 28)
 
-                        emblem
-                            .padding(.top, 8)
-
-                        Text("ULTRA EGO VSP")
-                            .font(.system(size: 17, weight: .black, design: .rounded))
-                            .tracking(6)
-                            .foregroundStyle(
-                                LinearGradient(
-                                    colors: [violetBright, violet],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
+                            Text("ULTRA EGO VSP")
+                                .font(.system(size: 17, weight: .black, design: .rounded))
+                                .tracking(5.5)
+                                .foregroundStyle(
+                                    LinearGradient(
+                                        colors: [violetBright, violet],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
                                 )
-                            )
-                            .shadow(color: violet.opacity(0.85), radius: 12)
-                            .padding(.top, 2)
-                            .overlay(
-                                Text("BY YAGAMIxIOS")
-                                    .font(.system(size: 7, weight: .black, design: .rounded))
-                                    .tracking(1.8)
-                                    .offset(y: 11)
-                                    .foregroundStyle(.white.opacity(0.55))
-                            )
+                                .shadow(color: violet.opacity(0.85), radius: 12)
+                                .padding(.top, 2)
 
-                        form
-                            .padding(.horizontal, 22)
-                            .padding(.top, 20)
+                            form
+                                .padding(.horizontal, 22)
+                                .padding(.top, 20)
 
-                        footer
-                            .padding(.top, 16)
+                            footer
+                                .padding(.top, 16)
 
-                        Color.clear.frame(height: 30)
+                            Color.clear.frame(height: 30)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                        .opacity(entered ? 1 : 0)
+                        .scaleEffect(entered ? 1 : 0.94)
+                        .offset(y: entered ? 0 : 24)
                     }
-                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
-                    .opacity(entered ? 1 : 0)
-                    .scaleEffect(entered ? 1 : 0.92)
-                    .offset(y: entered ? 0 : 28)
+                    .scrollDismissesKeyboard(.interactively)
                 }
-                .scrollDismissesKeyboard(.interactively)
+                .transition(.opacity.combined(with: .scale(scale: 0.96)))
+            } else {
+                introSplash
+                    .transition(.opacity)
             }
         }
         .onAppear {
+            guard !introStarted else { return }
+            introStarted = true
             if key.isEmpty, let savedKey = manager.rememberedKey() {
                 key = savedKey
             }
-            withAnimation(.spring(response: 0.72, dampingFraction: 0.80)) {
-                entered = true
+            withAnimation(.easeInOut(duration: 3.0)) {
+                glow = true
             }
-            glow = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                guard !manager.isActive else { return }
+                withAnimation(.spring(response: 0.72, dampingFraction: 0.82)) {
+                    showLoginForm = true
+                    entered = true
+                }
+            }
         }
         .onChange(of: manager.message) { _ in
             guard manager.message != nil, !manager.isBusy, !manager.isActive else { return }
@@ -87,47 +92,45 @@ struct LicenseActivationView: View {
         .preferredColorScheme(.dark)
     }
 
+    private var introSplash: some View {
+        VStack(spacing: 18) {
+            Image("UltraEgoLoginMark")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 152, height: 152)
+                .shadow(color: violet.opacity(0.82), radius: 18)
+                .shadow(color: violetBright.opacity(0.36), radius: 42)
+                .scaleEffect(glow ? 1.08 : 0.72)
+                .rotation3DEffect(
+                    .degrees(glow ? 0 : -18),
+                    axis: (x: 0.18, y: 1, z: 0),
+                    perspective: 0.78
+                )
+                .animation(.easeInOut(duration: 3.0), value: glow)
+
+            Text("ULTRA EGO VSP")
+                .font(.system(size: 13, weight: .black, design: .rounded))
+                .tracking(4.2)
+                .foregroundStyle(violetBright.opacity(0.9))
+                .opacity(glow ? 1 : 0.25)
+                .animation(.easeInOut(duration: 2.2), value: glow)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityHidden(true)
+    }
+
     // MARK: - Emblem
 
     private var emblem: some View {
-        ZStack {
-            Image("VesperEmblem")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 240, height: 190)
-                .colorMultiply(violet)
-                .blur(radius: 18)
-                .opacity(glow ? 0.65 : 0.35)
-                .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: glow)
-
-            Image("VesperEmblem")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 232, height: 184)
-                .colorMultiply(violetBright)
-                .shadow(color: violet.opacity(0.90), radius: 16)
-                .shadow(color: violet.opacity(0.45), radius: 34)
-                .scaleEffect(glow ? 1.03 : 0.99)
-                .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: glow)
-        }
-        .frame(height: 196)
-        .overlay {
-            Image("VSPCharacter")
-                .resizable()
-                .scaledToFit()
-                .frame(width: 142, height: 142)
-                .shadow(color: violet.opacity(0.62), radius: 14, y: 8)
-                .rotation3DEffect(
-                    .degrees(entered ? 0 : 16),
-                    axis: (x: 0.12, y: 1, z: 0),
-                    perspective: 0.72
-                )
-                .scaleEffect(entered ? 1 : 0.72)
-                .opacity(entered ? 1 : 0)
-                .offset(x: 78, y: 40)
-                .animation(.spring(response: 0.78, dampingFraction: 0.76), value: entered)
-                .accessibilityHidden(true)
-        }
+        Image("UltraEgoLoginMark")
+            .resizable()
+            .scaledToFit()
+            .frame(width: 92, height: 92)
+            .shadow(color: violet.opacity(0.70), radius: 14)
+            .shadow(color: violetBright.opacity(0.28), radius: 30)
+            .scaleEffect(entered ? 1 : 0.88)
+            .animation(.spring(response: 0.60, dampingFraction: 0.82), value: entered)
+            .frame(height: 122)
         .accessibilityHidden(true)
     }
 
@@ -337,46 +340,32 @@ private struct NeonDrips: View {
     }
 }
 
-private struct PurpleNeonBackdrop: View {
+private struct UltraEgoLoginBackground: View {
     @State private var drift = false
-    private let sparks: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [
-        (132, -250, 7), (148, -120, 5), (-140, -180, 6),
-        (120, 60, 4), (-128, 150, 6), (138, 250, 5), (-90, -290, 4)
-    ]
 
     var body: some View {
         ZStack {
             LinearGradient(
                 colors: [
-                    Color(red: 0.085, green: 0.05, blue: 0.15),
-                    Color(red: 0.035, green: 0.028, blue: 0.06),
-                    Color(red: 0.015, green: 0.012, blue: 0.025)
+                    Color(red: 0.055, green: 0.018, blue: 0.11),
+                    Color(red: 0.012, green: 0.008, blue: 0.028),
+                    Color.black
                 ],
                 startPoint: .top,
                 endPoint: .bottom
             )
 
             Circle()
-                .fill(Color(red: 0.45, green: 0.22, blue: 0.88).opacity(0.34))
-                .frame(width: 320, height: 320)
-                .blur(radius: 80)
-                .offset(x: -130, y: drift ? -230 : -165)
+                .fill(Color(red: 0.49, green: 0.16, blue: 0.95).opacity(0.24))
+                .frame(width: 270, height: 270)
+                .blur(radius: 96)
+                .offset(x: -110, y: drift ? -260 : -210)
 
             Circle()
-                .fill(Color(red: 0.58, green: 0.26, blue: 0.96).opacity(0.20))
-                .frame(width: 260, height: 260)
-                .blur(radius: 70)
-                .offset(x: 140, y: drift ? 250 : 190)
-
-            ForEach(0..<sparks.count, id: \.self) { index in
-                let spark = sparks[index]
-                Image(systemName: "triangle.fill")
-                    .font(.system(size: spark.size))
-                    .foregroundStyle(Color(red: 0.68, green: 0.46, blue: 1.0).opacity(0.55))
-                    .rotationEffect(.degrees(90))
-                    .offset(x: spark.x, y: spark.y + (drift ? -16 : 16))
-                    .shadow(color: Color(red: 0.62, green: 0.40, blue: 1.0).opacity(0.85), radius: 6)
-            }
+                .fill(Color(red: 0.28, green: 0.08, blue: 0.68).opacity(0.18))
+                .frame(width: 230, height: 230)
+                .blur(radius: 90)
+                .offset(x: 135, y: drift ? 250 : 205)
         }
         .ignoresSafeArea()
         .animation(.easeInOut(duration: 8).repeatForever(autoreverses: true), value: drift)
