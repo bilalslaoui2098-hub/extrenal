@@ -384,7 +384,7 @@ final class LicenseManager: ObservableObject {
             let status = json["status"] as? String
             let serverMessage = json["message"] as? String
             let message = serverMessage ?? status ?? "HTTP \(http.statusCode)"
-            if http.statusCode == 403 && (json["valid"] as? Bool == false) {
+            if http.statusCode == 403 && APIState.isTerminalLicenseRejection(json) {
                 return .failure(.revoked(message))
             }
             return .failure(.message("Activation server rejected the request: \(message)"))
@@ -408,13 +408,20 @@ final class LicenseManager: ObservableObject {
             let status = json["status"] as? String
             let serverMessage = json["message"] as? String
             let message = serverMessage ?? status ?? "HTTP \(http.statusCode)"
-            if http.statusCode == 403 && (json["valid"] as? Bool == false) {
+            if http.statusCode == 403 && APIState.isTerminalLicenseRejection(json) {
                 return .failure(.revoked(message))
             }
             return .failure(.message("M3SB rejected the request: \(message)"))
         }
         let state = APIState(json: json)
-        guard !state.valid || verifyProviderResponse(json: json, secret: secret) else {
+        guard state.valid else {
+            let message = state.message ?? state.status ?? "M3SB reported an invalid license response"
+            if APIState.isTerminalLicenseRejection(json) {
+                return .failure(.revoked(message))
+            }
+            return .failure(.message(message))
+        }
+        guard verifyProviderResponse(json: json, secret: secret) else {
             return .failure(.message("M3SB response could not be trusted"))
         }
         return .success(json)
@@ -518,6 +525,11 @@ private struct APIConfiguration {
 }
 
 private struct APIState {
+    private static let terminalLicenseStatuses: Set<String> = [
+        "expired", "banned", "revoked", "invalid", "inactive",
+        "not_found", "notfound", "license_invalid"
+    ]
+
     let valid: Bool
     let status: String?
     let expiresAt: Date?
@@ -525,6 +537,12 @@ private struct APIState {
     let contactOwner: String?
     let message: String?
     let sessionToken: String?
+
+    static func isTerminalLicenseRejection(_ json: [String: Any]) -> Bool {
+        guard json["valid"] as? Bool == false,
+              let status = json["status"] as? String else { return false }
+        return terminalLicenseStatuses.contains(status.trimmingCharacters(in: .whitespacesAndNewlines).lowercased())
+    }
 
     init(json: [String: Any]) {
         valid = json["valid"] as? Bool ?? false
