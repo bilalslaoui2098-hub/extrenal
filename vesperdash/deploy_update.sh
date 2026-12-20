@@ -49,27 +49,35 @@ python3 - "$ENV_FILE" <<'PY'
 import json, shlex, sys
 from pathlib import Path
 from urllib.parse import urlparse
-wanted = {"VESPERDASH_M3SB_API_BASE_URL", "VESPERDASH_M3SB_PACKAGE_TOKEN", "VESPERDASH_M3SB_HMAC_SECRET", "VESPERDASH_PACKAGE_PASSWORDS"}
+required = {"VESPERDASH_M3SB_API_BASE_URL", "VESPERDASH_M3SB_PACKAGE_TOKEN", "VESPERDASH_M3SB_HMAC_SECRET"}
+optional = {"VESPERDASH_PACKAGE_PASSWORDS"}
+recognized = required | optional
 values = {}
 for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
     line = raw.strip()
     if not line or line.startswith("#") or "=" not in line:
         continue
     key, value = line.split("=", 1)
-    if key.strip() in wanted:
-        parsed = shlex.split(value.strip(), posix=True)
-        values[key.strip()] = parsed[0] if len(parsed) == 1 else ""
-if set(values) != wanted or any(not values.get(key) for key in wanted):
-    raise SystemExit("ERROR: VesperDash M3SB and package settings must exist in /etc/vesperdash.env (values hidden).")
+    key = key.strip()
+    if key in recognized:
+        try:
+            parsed = shlex.split(value.strip(), posix=True)
+        except ValueError:
+            raise SystemExit("ERROR: VesperDash environment-file quoting is invalid (values hidden).")
+        values[key] = parsed[0] if len(parsed) == 1 else ""
+if any(not values.get(key) for key in required):
+    raise SystemExit("ERROR: VesperDash M3SB settings must exist in /etc/vesperdash.env (values hidden).")
 url = urlparse(values["VESPERDASH_M3SB_API_BASE_URL"])
 if url.scheme != "https" or not url.netloc or url.username or url.password:
     raise SystemExit("ERROR: configured M3SB API base URL must be HTTPS.")
-try:
-    passwords = json.loads(values["VESPERDASH_PACKAGE_PASSWORDS"])
-except json.JSONDecodeError:
-    raise SystemExit("ERROR: package-password JSON is invalid (values hidden).")
-if not isinstance(passwords, list) or not 1 <= len(passwords) <= 10 or any(not isinstance(x, str) or not x.strip() for x in passwords):
-    raise SystemExit("ERROR: package-password list is invalid (values hidden).")
+package_value = values.get("VESPERDASH_PACKAGE_PASSWORDS", "")
+if package_value:
+    try:
+        passwords = json.loads(package_value)
+    except json.JSONDecodeError:
+        raise SystemExit("ERROR: package-password JSON is invalid (values hidden).")
+    if not isinstance(passwords, list) or len(passwords) > 10 or any(not isinstance(x, str) or not x.strip() for x in passwords):
+        raise SystemExit("ERROR: package-password list is invalid (values hidden).")
 PY
 
 cat <<NOTICE

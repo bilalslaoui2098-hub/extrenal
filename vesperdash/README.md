@@ -15,7 +15,7 @@ Flask API used by the VESPER iOS client and admin dashboard. Patch files, databa
 Keep values out of source files and chat. Configure the same `M3SB_PACKAGE_TOKEN` and `M3SB_HMAC_SECRET` as GitHub Actions repository secrets for building, and as `VESPERDASH_M3SB_PACKAGE_TOKEN` and `VESPERDASH_M3SB_HMAC_SECRET` in the root-owned `/etc/vesperdash.env` for provider-response verification by the VPS. Also configure:
 
 - `VESPERDASH_M3SB_API_BASE_URL` — HTTPS M3SB API base URL.
-- `VESPERDASH_PACKAGE_PASSWORDS` — JSON array of `.3105` package passwords.
+- `VESPERDASH_PACKAGE_PASSWORDS` — optional JSON array of `.3105` package passwords. Omit it if you no longer serve packages; deployment still works, clients receive no package passwords, and existing package files/catalog entries are left untouched.
 - `VESPERDASH_DATA=/opt/vesperdash/data` — persistent database and uploaded files.
 
 Earlier IPA artifacts contained these credentials. Rotation is recommended because deleting an artifact cannot invalidate values already copied from it. If retaining the old credentials, accept that they remain recoverable from an IPA.
