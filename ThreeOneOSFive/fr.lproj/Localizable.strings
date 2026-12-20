@@ -5,11 +5,12 @@
 "vesper.aim.subtitle" = "LE MEILLEUR AIM EXTERNE QUI SOIT";
 "vesper.patch.features_title" = "FONCTIONNALITÉS";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.patch.vsp_disclaimer_title" = "MODE ULTRA EGO VSP";
 "vesper.patch.vsp_disclaimer_message" = "Ce mode est extrêmement puissant. Jouez intelligemment et faites preuve de discernement.";
 "vesper.patch.vsp_disclaimer_cancel" = "ANNULER";
 "vesper.patch.vsp_disclaimer_continue" = "J’AI COMPRIS";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "NE PLUS AFFICHER";
 "vesper.body.subtitle" = "Contrôles des patchs de personnage et d’armes.";
 "vesper.skin.subtitle" = "Patchs de skins en ligne.";
 "vesper.patch.aim_subtitle" = "Configuration de l’assistance à la visée";

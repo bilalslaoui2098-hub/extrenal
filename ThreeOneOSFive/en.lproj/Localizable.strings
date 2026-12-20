@@ -544,13 +544,14 @@
 "vesper.profile.dark_mode" = "DARK MODE";
 "vesper.profile.dark_mode_subtitle" = "Dark charcoal interface";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.aim.subtitle" = "THE BEST EXTERNAL EVER";
 "vesper.patch.features_title" = "FEATURES";
 "vesper.patch.vsp_disclaimer_title" = "ULTRA EGO VSP MODE";
 "vesper.patch.vsp_disclaimer_message" = "This mode is extremely powerful. Play smart and use your own judgment.";
 "vesper.patch.vsp_disclaimer_cancel" = "CANCEL";
 "vesper.patch.vsp_disclaimer_continue" = "I UNDERSTAND";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "DON'T SHOW AGAIN";
 "vesper.body.subtitle" = "Body and weapons patch controls.";
 "vesper.skin.subtitle" = "Online skin patches.";
 "vesper.patch.aim_subtitle" = "Aim assist configuration";

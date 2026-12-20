@@ -74,13 +74,14 @@
 "vesper.profile.dark_mode" = "MODO OSCURO";
 "vesper.profile.dark_mode_subtitle" = "Interfaz carbón oscuro";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.aim.subtitle" = "EL MEJOR AIM EXTERNO DE TODOS";
 "vesper.patch.features_title" = "FUNCIONES";
 "vesper.patch.vsp_disclaimer_title" = "MODO ULTRA EGO VSP";
 "vesper.patch.vsp_disclaimer_message" = "Este modo es extremadamente potente. Juega con inteligencia y criterio propio.";
 "vesper.patch.vsp_disclaimer_cancel" = "CANCELAR";
 "vesper.patch.vsp_disclaimer_continue" = "ENTENDIDO";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "NO VOLVER A MOSTRAR";
 "vesper.body.subtitle" = "Controles de parches para cuerpo y armas.";
 "vesper.skin.subtitle" = "Parches de aspectos en línea.";
 "vesper.patch.aim_subtitle" = "Configuración de asistencia de apuntado";

@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var isAimActivationNoticeVisible = false
     @State private var aimActivationNoticeID = UUID()
     @State private var showVSPDisclaimer = false
+    @AppStorage("vesper.vspDisclaimerSuppressed") private var vspDisclaimerSuppressed = false
     @State private var selectedAppTab = 0
     @State private var tabContentOpacity = 1.0
     @AppStorage("vesper.selectedPatchGame") private var selectedPatchGame = "normal"
@@ -83,9 +84,11 @@ struct ContentView: View {
         .alert(appLanguage.text("vesper.patch.vsp_disclaimer_title"), isPresented: $showVSPDisclaimer) {
             Button(appLanguage.text("vesper.patch.vsp_disclaimer_cancel"), role: .cancel) {}
             Button(appLanguage.text("vesper.patch.vsp_disclaimer_continue")) {
-                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
-                    vspEnabled = true
-                }
+                enableVSPMode()
+            }
+            Button(appLanguage.text("vesper.patch.vsp_disclaimer_dont_show_again")) {
+                vspDisclaimerSuppressed = true
+                enableVSPMode()
             }
         } message: {
             Text(appLanguage.text("vesper.patch.vsp_disclaimer_message"))
@@ -257,7 +260,11 @@ struct ContentView: View {
         let isSelected = vspEnabled == isVSP
         return Button {
             if isVSP {
-                showVSPDisclaimer = true
+                if vspEnabled || vspDisclaimerSuppressed {
+                    enableVSPMode()
+                } else {
+                    showVSPDisclaimer = true
+                }
             } else {
                 withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
                     vspEnabled = false
@@ -285,6 +292,12 @@ struct ContentView: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func enableVSPMode() {
+        withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+            vspEnabled = true
+        }
     }
 
     private var bodyWeaponsTab: some View {
@@ -357,61 +370,45 @@ struct ContentView: View {
             title: appLanguage.text("vesper.game.target"),
             subtitle: appLanguage.text(selectedPatchGame == "max" ? "vesper.game.max_selected" : "vesper.game.normal_selected")
         ) {
-            HStack(spacing: 10) {
-                GameChip(title: appLanguage.text("vesper.game.normal_short"), game: "normal",
-                    selectedGame: $selectedPatchGame,
-                    parentState: $selectedPatchGame)
-                Spacer(minLength: 6)
-                Toggle("", isOn: Binding(
-                    get: { selectedPatchGame == "max" },
-                    set: { isMax in selectPatchGame(isMax ? "max" : "normal") }
-                ))
-                .labelsHidden()
-                .toggleStyle(VesperToggleStyle())
-                .accessibilityLabel("Free Fire MAX")
-                Spacer(minLength: 6)
-                GameChip(title: appLanguage.text("vesper.game.max_short"), game: "max",
-                    selectedGame: $selectedPatchGame,
-                    parentState: $selectedPatchGame)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-        }
-    }
-
-    private struct GameChip: View {
-        let title: String
-        let game: String
-        @Binding var selectedGame: String
-        let parentState: Binding<String>?
-
-        var body: some View {
-            let isSelected = selectedGame == game
-            let tint = game == "max" ? AppTheme.ffMaxOrange : AppTheme.ffNormalBlue
-            Text(title)
-                .font(.system(size: 11, weight: .black, design: .rounded))
-                .tracking(0.6)
-                .lineLimit(1)
-                .foregroundStyle(isSelected ? AppTheme.paper : AppTheme.muted)
-                .frame(maxWidth: .infinity, minHeight: 40)
-                .padding(.horizontal, 10)
-                .background(
-                    (isSelected ? tint.opacity(0.95) : Color.clear),
-                    in: RoundedRectangle(cornerRadius: 11, style: .continuous)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 11, style: .continuous)
-                        .stroke(isSelected ? tint : AppTheme.border, lineWidth: 1)
-                )
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selectedGame = game
-                    guard let parent = parentState else { return }
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        parent.wrappedValue = game
-                    }
+            Menu {
+                Button {
+                    selectPatchGame("normal")
+                } label: {
+                    Label(
+                        appLanguage.text("vesper.game.normal_title"),
+                        systemImage: selectedPatchGame == "normal" ? "checkmark.circle.fill" : "gamecontroller"
+                    )
                 }
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                Button {
+                    selectPatchGame("max")
+                } label: {
+                    Label(
+                        appLanguage.text("vesper.game.max_title"),
+                        systemImage: selectedPatchGame == "max" ? "checkmark.circle.fill" : "gamecontroller"
+                    )
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: "gamecontroller.fill")
+                    Text(appLanguage.text(selectedPatchGame == "max" ? "vesper.game.max_short" : "vesper.game.normal_short"))
+                        .font(.system(size: 12, weight: .black, design: .rounded))
+                        .tracking(0.5)
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 11, weight: .black))
+                }
+                .foregroundStyle(AppTheme.paper)
+                .padding(.horizontal, 14)
+                .padding(.vertical, 13)
+                .frame(maxWidth: .infinity)
+                .background(AppTheme.accent.opacity(0.18), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 13, style: .continuous)
+                        .stroke(AppTheme.accent.opacity(0.52), lineWidth: 1)
+                )
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(appLanguage.text("vesper.game.target"))
         }
     }
 

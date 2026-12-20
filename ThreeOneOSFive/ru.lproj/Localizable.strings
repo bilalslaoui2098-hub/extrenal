@@ -544,13 +544,14 @@
 "vesper.profile.dark_mode" = "ТЁМНАЯ ТЕМА";
 "vesper.profile.dark_mode_subtitle" = "Тёмный интерфейс";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.aim.subtitle" = "ЛУЧШАЯ ВНЕШНЯЯ ПОМОЩЬ В ПРИЦЕЛИВАНИИ";
 "vesper.patch.features_title" = "ФУНКЦИИ";
 "vesper.patch.vsp_disclaimer_title" = "РЕЖИМ ULTRA EGO VSP";
 "vesper.patch.vsp_disclaimer_message" = "Этот режим очень мощный. Играйте обдуманно и полагайтесь на своё решение.";
 "vesper.patch.vsp_disclaimer_cancel" = "ОТМЕНА";
 "vesper.patch.vsp_disclaimer_continue" = "ПОНЯТНО";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "БОЛЬШЕ НЕ ПОКАЗЫВАТЬ";
 "vesper.body.subtitle" = "Управление патчами персонажа и оружия.";
 "vesper.skin.subtitle" = "Онлайн-патчи скинов.";
 "vesper.patch.aim_subtitle" = "Настройка помощи в прицеливании";

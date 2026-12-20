@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// VESPER design system: charcoal overlay panels with warm amber controls.
+/// VESPER design system: charcoal overlay panels with purple controls.
 /// Supports a persisted dark mode (default ON) and a light fallback.
 enum AppTheme {
     static let darkModeKey = "vesper.darkMode"
@@ -10,12 +10,10 @@ enum AppTheme {
         return defaults.bool(forKey: darkModeKey)
     }
 
-    static let accent = Color(red: 0.80, green: 0.52, blue: 0.26)
-    static let ffNormalBlue = Color(red: 0.24, green: 0.58, blue: 1.0)
-    static let ffMaxOrange = Color(red: 1.0, green: 0.64, blue: 0.18)
-    static let accentDeep = Color(red: 0.55, green: 0.33, blue: 0.14)
+    static let accent = Color(red: 0.66, green: 0.28, blue: 0.94)
+    static let accentDeep = Color(red: 0.31, green: 0.09, blue: 0.49)
     static let ink = Color(red: 0.05, green: 0.045, blue: 0.04)
-    static var secondaryAccent: Color { isDark ? Color(red: 0.93, green: 0.66, blue: 0.38) : Color(red: 0.68, green: 0.40, blue: 0.14) }
+    static var secondaryAccent: Color { isDark ? Color(red: 0.82, green: 0.65, blue: 1.0) : Color(red: 0.43, green: 0.22, blue: 0.63) }
     static var pageBackground: Color { isDark ? Color(red: 0.035, green: 0.035, blue: 0.043) : Color(red: 0.957, green: 0.947, blue: 0.929) }
     static var consoleBackground: Color { isDark ? Color(red: 0.055, green: 0.055, blue: 0.066) : Color(red: 0.985, green: 0.977, blue: 0.962) }
     static var referenceCard: Color { isDark ? Color(red: 0.086, green: 0.086, blue: 0.100) : Color(red: 1.0, green: 0.996, blue: 0.986) }
@@ -42,28 +40,39 @@ enum AppTheme {
 /// Lightweight static backdrop (no continuous timers or canvas loops).
 struct VesperBackdrop: View {
     var body: some View {
-        ZStack {
-            AppTheme.pageBackground
-            LinearGradient(
-                colors: [
-                    (AppTheme.isDark ? Color(red: 0.12, green: 0.075, blue: 0.035) : Color(red: 0.90, green: 0.72, blue: 0.50)).opacity(AppTheme.isDark ? 0.55 : 0.42),
-                    AppTheme.pageBackground.opacity(0.2),
-                    AppTheme.pageBackground
-                ],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-            RadialGradient(
-                colors: [AppTheme.accent.opacity(AppTheme.isDark ? 0.10 : 0.14), .clear],
-                center: .topTrailing,
-                startRadius: 10,
-                endRadius: 300
-            )
+        GeometryReader { proxy in
+            ZStack {
+                AppTheme.pageBackground
+                Image("UltraEgoWallpaper")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: proxy.size.width, height: proxy.size.height)
+                    .clipped()
+                    .overlay(Color.black.opacity(AppTheme.isDark ? 0.48 : 0.66))
+                    .overlay(Color(red: 0.22, green: 0.04, blue: 0.34).opacity(0.20))
+                LinearGradient(
+                    colors: [
+                        Color.black.opacity(AppTheme.isDark ? 0.18 : 0.42),
+                        Color(red: 0.20, green: 0.04, blue: 0.32).opacity(0.16),
+                        AppTheme.pageBackground.opacity(AppTheme.isDark ? 0.58 : 0.82)
+                    ],
+                    startPoint: .topTrailing,
+                    endPoint: .bottomLeading
+                )
+                RadialGradient(
+                    colors: [AppTheme.accent.opacity(AppTheme.isDark ? 0.18 : 0.12), .clear],
+                    center: .topTrailing,
+                    startRadius: 10,
+                    endRadius: 300
+                )
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .clipped()
         }
     }
 }
 
-/// Amber pill switch that matches the reference overlay panels.
+/// Purple pill switch that matches the reference overlay panels.
 struct VesperToggleStyle: ToggleStyle {
     func makeBody(configuration: Configuration) -> some View {
         ZStack(alignment: configuration.isOn ? .trailing : .leading) {
@@ -253,7 +262,7 @@ struct VesperRow<Trailing: View>: View {
     }
 }
 
-/// Compact amber capsule switch used by rows that run an async action.
+/// Compact purple capsule switch used by rows that run an async action.
 struct VesperSwitchGlyph: View {
     let isOn: Bool
     var isBusy: Bool = false

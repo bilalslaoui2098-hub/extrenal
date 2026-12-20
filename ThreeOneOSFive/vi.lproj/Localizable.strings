@@ -558,13 +558,14 @@
 "vesper.profile.dark_mode" = "CHẾ ĐỘ TỐI";
 "vesper.profile.dark_mode_subtitle" = "Giao diện tối";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.aim.subtitle" = "HỖ TRỢ NGẮM NGOÀI TỐT NHẤT";
 "vesper.patch.features_title" = "TÍNH NĂNG";
 "vesper.patch.vsp_disclaimer_title" = "CHẾ ĐỘ ULTRA EGO VSP";
 "vesper.patch.vsp_disclaimer_message" = "Chế độ này rất mạnh. Hãy chơi thông minh và tự cân nhắc.";
 "vesper.patch.vsp_disclaimer_cancel" = "HỦY";
 "vesper.patch.vsp_disclaimer_continue" = "TÔI HIỂU";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "ĐỪNG HIỂN THỊ LẠI";
 "vesper.body.subtitle" = "Điều khiển bản vá nhân vật và vũ khí.";
 "vesper.skin.subtitle" = "Bản vá skin trực tuyến.";
 "vesper.patch.aim_subtitle" = "Cấu hình hỗ trợ ngắm";

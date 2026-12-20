@@ -558,13 +558,14 @@
 "vesper.profile.dark_mode" = "深色模式";
 "vesper.profile.dark_mode_subtitle" = "深色界面";
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.aim.subtitle" = "最强外部辅助瞄准";
 "vesper.patch.features_title" = "功能";
 "vesper.patch.vsp_disclaimer_title" = "ULTRA EGO VSP 模式";
 "vesper.patch.vsp_disclaimer_message" = "此模式非常强大。请理性游戏并自行判断。";
 "vesper.patch.vsp_disclaimer_cancel" = "取消";
 "vesper.patch.vsp_disclaimer_continue" = "我明白";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "不再显示";
 "vesper.body.subtitle" = "角色与武器补丁控制。";
 "vesper.skin.subtitle" = "在线皮肤补丁。";
 "vesper.patch.aim_subtitle" = "瞄准辅助设置";

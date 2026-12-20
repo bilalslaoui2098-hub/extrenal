@@ -1,6 +1,6 @@
 
 "vesper.patch.basic_title" = "BASIC";
-"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.patch.vsp_title" = "VSP";
 "vesper.tab.aim" = "AIMBOT";
 "vesper.tab.hologram" = "الشخصية / الأسلحة";
 "vesper.tab.skin_mod" = "تعديلات المظهر";
@@ -11,6 +11,7 @@
 "vesper.patch.vsp_disclaimer_message" = "هذا الوضع قوي جدًا. العب بذكاء واستخدم تقديرك الشخصي.";
 "vesper.patch.vsp_disclaimer_cancel" = "إلغاء";
 "vesper.patch.vsp_disclaimer_continue" = "أفهم";
+"vesper.patch.vsp_disclaimer_dont_show_again" = "لا تُظهر مرة أخرى";
 "vesper.body.subtitle" = "عناصر التحكم بتعديلات الشخصية والأسلحة.";
 "vesper.skin.subtitle" = "تعديلات المظهر عبر الإنترنت.";
 "vesper.patch.aim_subtitle" = "إعدادات مساعد التصويب";
