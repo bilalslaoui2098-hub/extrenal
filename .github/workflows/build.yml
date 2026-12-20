@@ -91,8 +91,10 @@ jobs:
           assert "AnimatedHyperBackdrop" not in ui
           assert "VesperBackdrop" in ui
           settings = Path("ThreeOneOSFive/views/SettingsView.swift").read_text()
-          for key in ("vesper.profile.title", "vesper.profile.license_time_left", "vesper.profile.appearance", "vesper.profile.dark_mode", "vesper.profile.language", "vesper.profile.sign_out"):
+          for key in ("vesper.profile.title", "vesper.profile.license_time_left", "vesper.profile.language", "vesper.profile.choose_language", "vesper.profile.sign_out"):
               assert key in settings, key
+          assert "vesper.profile.appearance" not in settings and "vesper.profile.dark_mode" not in settings
+          assert "vesper.patch.vsp_disclaimer_title" in ui and "vesper.patch.vsp_disclaimer_message" in ui
           assert "licenseManager.deactivate()" in settings
           assert "VesperCard(" in settings
           assert "settings.appearance" not in settings and "AppTheme.rainbowKey" not in settings and "discord.gg" not in settings
@@ -158,8 +160,8 @@ jobs:
               info = plistlib.load(stream)
           if info.get("CFBundleVersion") != "49":
               raise SystemExit("Expected VESPER Build 49.")
-          if info.get("CFBundleDisplayName") != "VESPER" or info.get("CFBundleExecutable") != "VESPER":
-              raise SystemExit("The VESPER app display name or executable name is incorrect.")
+              if info.get("CFBundleDisplayName") != "ULTRA EGO VSP" or info.get("CFBundleExecutable") != "VESPER":
+                  raise SystemExit("The VESPER app display name or executable name is incorrect.")
           if info.get("UIFileSharingEnabled") or info.get("LSSupportsOpeningDocumentsInPlace"):
               raise SystemExit("App-wide Documents sharing must remain disabled.")
           if "M3SB_PACKAGE_TOKEN" in info or "M3SB_HMAC_SECRET" in info:
@@ -201,9 +203,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="vesper-build-${GITHUB_RUN_ID}"
+          TAG="ultra-ego-vsp-build-${GITHUB_RUN_ID}"
           gh release create "$TAG" build/VESPER-Build-49-unsigned.ipa \
             --repo "$GITHUB_REPOSITORY" \
-            --title "VESPER Build ${GITHUB_RUN_ID}" \
-            --notes "Unsigned VESPER IPA built from ${GITHUB_SHA}." \
+            --title "ULTRA EGO VSP Build ${GITHUB_RUN_ID}" \
+            --notes "Unsigned ULTRA EGO VSP IPA built from ${GITHUB_SHA}." \
             --target "$GITHUB_SHA"
