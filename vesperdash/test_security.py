@@ -66,10 +66,12 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.key = "TEST-LICENSE-KEY-1234"
         self.device_id = "00000000-0000-4000-8000-000000000001"
 
-    def _post_bridge(self, payload):
-        """Post to the bridge while the server-originated provider call is rejected."""
+    def _post_bridge(self, payload, server_result=None):
+        """Post to the bridge with an authoritative server-side provider result."""
         with patch.object(
-            server, "_verify_license_with_m3sb", side_effect=server.LicenseProviderHTTPError(403)
+            server,
+            "_verify_license_with_m3sb",
+            return_value=server_result or signed_license(self.key, self.device_id),
         ):
             return self.client.post("/api/client/session/bridge", json=payload)
 
@@ -97,15 +99,18 @@ class ClientSessionSecurityTests(unittest.TestCase):
         manifest = self.client.get("/api/patches", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(manifest.status_code, 200)
 
-    def test_replayed_provider_proof_is_rejected(self):
-        provider_result = signed_license(self.key, self.device_id)
-        payload = {"key": self.key, "device_id": self.device_id, "provider_result": provider_result}
-        first = self._post_bridge(payload)
-        self.assertEqual(first.status_code, 200)
-        second = self._post_bridge(payload)
-        self.assertEqual(second.status_code, 403)
-        self.assertEqual(second.get_json()["status"], "proof_replayed")
-        self.assertNotIn("client_session", second.get_json())
+    def test_bridge_rejects_client_proof_when_server_verification_is_unavailable(self):
+        client_proof = signed_license(self.key, self.device_id)
+        with patch.object(
+            server, "_verify_license_with_m3sb", side_effect=server.LicenseProviderHTTPError(403)
+        ):
+            response = self.client.post(
+                "/api/client/session/bridge",
+                json={"key": self.key, "device_id": self.device_id, "provider_result": client_proof},
+            )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()["status"], "provider_unavailable")
+        self.assertNotIn("client_session", response.get_json())
 
     def test_bridge_prefers_server_side_verification_over_client_proof(self):
         forged = signed_license(self.key, self.device_id)
@@ -169,27 +174,30 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.assertEqual(row[0], hashlib.sha256(legacy_device.encode()).hexdigest())
         self.assertGreater(created_at[0], 0)
 
-    def test_bridge_rejects_tampered_or_wrong_device_provider_proof(self):
+    def test_bridge_rejects_tampered_or_wrong_device_server_result(self):
         tampered = signed_license(self.key, self.device_id)
         tampered["status"] = "banned"
         response = self._post_bridge(
-            {"key": self.key, "device_id": self.device_id, "provider_result": tampered}
+            {"key": self.key, "device_id": self.device_id, "provider_result": signed_license(self.key, self.device_id)},
+            server_result=tampered,
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["status"], "signature_mismatch")
         self.assertNotIn("client_session", response.get_json())
 
         other_device = signed_license(self.key, "another-device")
         response = self._post_bridge(
-            {"key": self.key, "device_id": self.device_id, "provider_result": other_device}
+            {"key": self.key, "device_id": self.device_id},
+            server_result=other_device,
         )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["status"], "device_identity_mismatch")
         self.assertNotIn("client_session", response.get_json())
 
         banned = signed_license(self.key, self.device_id, status="banned")
         response = self._post_bridge(
-            {"key": self.key, "device_id": self.device_id, "provider_result": banned}
+            {"key": self.key, "device_id": self.device_id},
+            server_result=banned,
         )
         self.assertEqual(response.status_code, 403)
         self.assertNotIn("client_session", response.get_json())
@@ -198,11 +206,12 @@ class ClientSessionSecurityTests(unittest.TestCase):
         provider_result = signed_license(self.key, self.device_id)
         with patch.object(server, "M3SB_HMAC_SECRET", "different-test-secret"):
             response = self._post_bridge(
-                {"key": self.key, "device_id": self.device_id, "provider_result": provider_result}
+                {"key": self.key, "device_id": self.device_id},
+                server_result=provider_result,
             )
-        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["status"], "signature_mismatch")
-        self.assertIn("HMAC secret", response.get_json()["message"])
+        self.assertEqual(response.get_json()["message"], "license response could not be verified")
         self.assertNotIn("sig_v2", response.get_json())
 
     def test_bridge_is_disabled_without_server_hmac_secret(self):

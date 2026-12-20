@@ -1,4 +1,4 @@
-name: Build VESPER IPA with obfuscated M3SB activation
+name: Build VESPER IPA
 
 on:
   workflow_dispatch:
@@ -101,7 +101,9 @@ jobs:
           theme = Path("ThreeOneOSFive/views/DesignSystem.swift").read_text()
           assert "static let accent" in theme and "static var pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme and "darkModeKey" in theme
           assert "redKey" not in theme and "rainbowHue" not in theme
-          assert 'm3sbVerifyPath' in Path("ThreeOneOSFive/helpers/VesperDashRemoteSync.swift").read_text()
+          license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
+          assert "provider_result" not in license_src and "M3SB_PACKAGE_TOKEN" not in license_src and "M3SB_HMAC_SECRET" not in license_src
+          assert "vesperDashClientSessionURL + \"/bridge\"" in license_src
           for source in Path("ThreeOneOSFive").rglob("*.swift"):
               assert "SAKK" not in source.read_text(encoding="utf-8"), source
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
@@ -118,14 +120,11 @@ jobs:
         run: |
           chmod +x build_unsigned.sh build_esign_ready_ipa.sh
           ./build_unsigned.sh
-        env:
-          M3SB_PACKAGE_TOKEN: ${{ secrets.M3SB_PACKAGE_TOKEN }}
-          M3SB_HMAC_SECRET: ${{ secrets.M3SB_HMAC_SECRET }}
 
       - name: Prepare IPA
         run: ./build_esign_ready_ipa.sh build/VESPER-Build-49-unsigned.ipa
 
-      - name: Verify obfuscated configuration, app identity and lean executable
+      - name: Verify server-only licensing, app identity and lean executable
         run: |
           set -euo pipefail
           rm -rf /tmp/vesper-ipa-check
@@ -144,18 +143,12 @@ jobs:
           fi
           python3 embed_app_resources.py --verify "$APP_DIR"
           python3 - "$APP_DIR" "$APP_PLIST" <<'PY'
-          import base64
-          import os
           import plistlib
           import sys
           from pathlib import Path
 
           app_dir = Path(sys.argv[1])
           plist_path = Path(sys.argv[2])
-          token = os.environ.get("M3SB_PACKAGE_TOKEN", "").encode("utf-8")
-          secret = os.environ.get("M3SB_HMAC_SECRET", "").encode("utf-8")
-          if not token or not secret:
-              raise SystemExit("M3SB build secrets are missing (values hidden).")
           with plist_path.open("rb") as stream:
               info = plistlib.load(stream)
           if info.get("CFBundleVersion") != "49":
@@ -164,19 +157,10 @@ jobs:
               raise SystemExit("The VESPER app display name or executable name is incorrect.")
           if info.get("UIFileSharingEnabled") or info.get("LSSupportsOpeningDocumentsInPlace"):
               raise SystemExit("App-wide Documents sharing must remain disabled.")
-          if "M3SB_PACKAGE_TOKEN" in info or "M3SB_HMAC_SECRET" in info:
-              raise SystemExit("Plaintext M3SB keys must not appear in Info.plist.")
-          for name, expected in (("M3SB_PACKAGE_TOKEN_OBFUSCATED", token), ("M3SB_HMAC_SECRET_OBFUSCATED", secret)):
-              encoded = info.get(name)
-              if not isinstance(encoded, str):
-                  raise SystemExit("Obfuscated M3SB configuration is missing.")
-              try:
-                  decoded = bytes(byte ^ 0x5A for byte in base64.b64decode(encoded, validate=True))
-              except Exception:
-                  raise SystemExit("Obfuscated M3SB configuration is invalid.")
-              if decoded != expected:
-                  raise SystemExit("Obfuscated M3SB configuration does not match the configured build secret.")
-          needles = (token, secret, b"api.m3sbapi.shop", b"/api/sdk/verify", "/api/sdk/verify".encode("utf-16le"))
+          forbidden_plist_keys = ("M3SB_PACKAGE_TOKEN", "M3SB_HMAC_SECRET", "M3SB_PACKAGE_TOKEN_OBFUSCATED", "M3SB_HMAC_SECRET_OBFUSCATED")
+          if any(name in info for name in forbidden_plist_keys):
+              raise SystemExit("Provider credentials/configuration must not be embedded in Info.plist.")
+          needles = (b"api.m3sbapi.shop", b"/api/sdk/verify", "/api/sdk/verify".encode("utf-16le"), b"M3SB_PACKAGE_TOKEN", b"M3SB_HMAC_SECRET")
           overlap_size = max(map(len, needles)) - 1
           for path in app_dir.rglob("*"):
               if not path.is_file():
@@ -189,16 +173,12 @@ jobs:
                           break
                       data = overlap + chunk
                       if any(needle in data for needle in needles):
-                          raise SystemExit("A plaintext M3SB credential was found in the app bundle.")
+                          raise SystemExit("Provider credentials or direct verification endpoint were found in the app bundle.")
                       overlap = data[-overlap_size:] if overlap_size > 0 else b""
-          print("Verified: M3SB credentials and API endpoint strings are absent as plaintext; 400 MiB executable padding is configured before the resource footer.")
+          print("Verified: provider credentials and direct verification endpoint are absent from the app bundle; 400 MiB executable padding is configured before the resource footer.")
           PY
           IPA_BYTES="$(wc -c < build/VESPER-Build-49-unsigned.ipa | tr -d ' ')"
           echo "Compressed IPA size: ${IPA_BYTES} bytes"
-        env:
-          M3SB_PACKAGE_TOKEN: ${{ secrets.M3SB_PACKAGE_TOKEN }}
-          M3SB_HMAC_SECRET: ${{ secrets.M3SB_HMAC_SECRET }}
-
       - name: Publish IPA release asset
         env:
           GH_TOKEN: ${{ github.token }}
