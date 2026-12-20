@@ -224,16 +224,16 @@ struct VesperAppSettings: Decodable {
     let footerText: String
 
     static let fallback = VesperAppSettings(
-        appName: "VESPER",
+        appName: "ULTRA EGO VSP",
         developerName: "Yagami",
-        developerSubtitle: "VESPER Developer",
-        channelName: "VESPER Telegram Channel",
+        developerSubtitle: "ULTRA EGO VSP Developer",
+        channelName: "ULTRA EGO VSP Telegram Channel",
         channelHandle: "@YAGAMIxIOS",
         channelURL: "https://t.me/YAGAMIxIOS",
         ownerName: "YAGAMIxIOS",
         ownerHandle: "@YAGAMIxIOS",
         ownerURL: "https://t.me/YAGAMIxIOS",
-        footerText: "VESPER • READY"
+        footerText: "ULTRA EGO VSP • READY"
     )
 
     init(appName: String, developerName: String, developerSubtitle: String, channelName: String, channelHandle: String, channelURL: String, ownerName: String, ownerHandle: String, ownerURL: String, footerText: String) {

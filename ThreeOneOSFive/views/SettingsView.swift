@@ -5,7 +5,6 @@ struct SettingsView: View {
     @Environment(\.appLanguage) private var language
     @EnvironmentObject private var licenseManager: LicenseManager
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
-    @AppStorage(AppTheme.darkModeKey) private var darkModeEnabled = true
     @State private var isKeyVisible = false
 
     var body: some View {
@@ -16,7 +15,6 @@ struct SettingsView: View {
             )
             profileCard
             keyTimeCard
-            appearanceCard
             languageCard
             signOutCard
         }
@@ -29,7 +27,7 @@ struct SettingsView: View {
         VesperCard(
             icon: "person.crop.circle.fill",
             title: language.text("vesper.tab.profile"),
-            subtitle: "VESPER account"
+            subtitle: "ULTRA EGO VSP account"
         ) {
             VStack(spacing: 0) {
                 HStack(spacing: 12) {
@@ -43,7 +41,7 @@ struct SettingsView: View {
                                 .stroke(AppTheme.accent.opacity(0.55), lineWidth: 1)
                         )
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("VESPER")
+                        Text("ULTRA EGO VSP")
                             .font(.system(size: 17, weight: .bold, design: .rounded))
                             .tracking(0.5)
                             .foregroundStyle(AppTheme.paper)
@@ -93,7 +91,7 @@ struct SettingsView: View {
                             .overlay(Circle().stroke(AppTheme.border, lineWidth: 1))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(isKeyVisible ? "Hide access key" : "Show access key")
+                    .accessibilityLabel(language.text(isKeyVisible ? "vesper.profile.hide_key" : "vesper.profile.show_key"))
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 11)
@@ -114,7 +112,7 @@ struct SettingsView: View {
         VesperCard(
             icon: "clock.badge.checkmark.fill",
             title: language.text("vesper.profile.license_time_left"),
-            subtitle: "License duration and expiry"
+            subtitle: language.text("vesper.profile.license_subtitle")
         ) {
             VStack(alignment: .leading, spacing: 6) {
                 if let expiry = licenseManager.expirationDate {
@@ -170,28 +168,6 @@ struct SettingsView: View {
         if hours > 0 { return language.text("vesper.time.hours", hours, minutes, remainingSeconds) }
         if minutes > 0 { return language.text("vesper.time.minutes", minutes, remainingSeconds) }
         return language.text("vesper.time.seconds", remainingSeconds)
-    }
-
-    // MARK: - Appearance
-
-    private var appearanceCard: some View {
-        VesperCard(
-            icon: "moon.stars.fill",
-            title: language.text("vesper.profile.appearance"),
-            subtitle: language.text("vesper.profile.appearance_subtitle")
-        ) {
-            VesperRow(
-                title: language.text("vesper.profile.dark_mode"),
-                subtitle: darkModeEnabled
-                    ? language.text("vesper.profile.dark_mode_subtitle")
-                    : "Light theme"
-            ) {
-                Toggle("", isOn: $darkModeEnabled.animation(.easeInOut(duration: 0.25)))
-                    .labelsHidden()
-                    .toggleStyle(VesperToggleStyle())
-                    .accessibilityLabel(language.text("vesper.profile.dark_mode"))
-            }
-        }
     }
 
     // MARK: - Language
@@ -272,7 +248,7 @@ struct SettingsView: View {
                     Text(language.text("vesper.profile.sign_out"))
                         .font(.system(size: 15, weight: .bold, design: .rounded))
                         .foregroundStyle(AppTheme.paper)
-                    Text("Removes the saved key from this device")
+                    Text(language.text("vesper.profile.sign_out_description"))
                         .font(.system(size: 11, weight: .medium, design: .rounded))
                         .foregroundStyle(AppTheme.muted)
                         .lineLimit(1)

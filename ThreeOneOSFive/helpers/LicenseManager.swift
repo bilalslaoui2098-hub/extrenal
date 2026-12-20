@@ -279,7 +279,7 @@ final class LicenseManager: ObservableObject {
         ]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
               let url = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
-            finishVerification(.failure(.message("VESPER session service is not configured")), key: key, silent: silent, verificationID: verificationID)
+            finishVerification(.failure(.message("ULTRA EGO VSP session service is not configured")), key: key, silent: silent, verificationID: verificationID)
             return
         }
         var request = URLRequest(url: url)

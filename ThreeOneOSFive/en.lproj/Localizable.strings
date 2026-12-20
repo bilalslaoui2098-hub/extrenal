@@ -504,7 +504,7 @@
 
 
 /* VESPER Profile, startup, and navigation */
-"vesper.tab.aim" = "AIM";
+"vesper.tab.aim" = "AIMBOT";
 "vesper.tab.hologram" = "BODY / WEAPONS";
 "vesper.tab.skin_mod" = "SKIN MOD";
 "vesper.tab.compatibility" = "COMPATIBILITY";
@@ -532,7 +532,7 @@
 "vesper.profile.language" = "APP LANGUAGE";
 "vesper.profile.choose_language" = "Choose language";
 "vesper.profile.sign_out" = "SIGN OUT";
-"vesper.loading.title" = "LOADING VESPER";
+"vesper.loading.title" = "LOADING ULTRA EGO VSP";
 "vesper.loading.resources" = "DOWNLOAD RESOURCE FROM SERVER";
 "vesper.tab.more" = "MORE";
 "settings.more_subtitle" = "APP OPTIONS";
@@ -543,10 +543,39 @@
 "vesper.profile.appearance_subtitle" = "Theme and colors";
 "vesper.profile.dark_mode" = "DARK MODE";
 "vesper.profile.dark_mode_subtitle" = "Dark charcoal interface";
-"vesper.patch.mode_title" = "PATCH MODE";
-"vesper.patch.basic_title" = "BASIC MODE";
-"vesper.patch.basic_subtitle" = "Standard";
-"vesper.patch.basic_description" = "Standard Basic catalog from VesperDash";
-"vesper.patch.vsp_title" = "VSP MODE";
-"vesper.patch.vsp_subtitle" = "Separate catalog";
-"vesper.patch.vsp_description" = "Separate VSP catalog from VesperDash";
+"vesper.patch.basic_title" = "BASIC";
+"vesper.patch.vsp_title" = "ULTRA EGO";
+"vesper.aim.subtitle" = "THE BEST EXTERNAL EVER";
+"vesper.patch.features_title" = "FEATURES";
+"vesper.patch.vsp_disclaimer_title" = "ULTRA EGO VSP MODE";
+"vesper.patch.vsp_disclaimer_message" = "This mode is extremely powerful. Play smart and use your own judgment.";
+"vesper.patch.vsp_disclaimer_cancel" = "CANCEL";
+"vesper.patch.vsp_disclaimer_continue" = "I UNDERSTAND";
+"vesper.body.subtitle" = "Body and weapons patch controls.";
+"vesper.skin.subtitle" = "Online skin patches.";
+"vesper.patch.aim_subtitle" = "Aim assist configuration";
+"vesper.patch.skin_subtitle" = "Skin patch configuration";
+"vesper.patch.body_subtitle" = "Player body patch configuration";
+"vesper.patch.weapons_subtitle" = "Weapon patch configuration";
+"vesper.patch.visual_subtitle" = "Visual patch configuration";
+"vesper.patch.syncing" = "SYNCING PATCH CATALOG…";
+"vesper.patch.waiting" = "WAITING FOR ACTIVATION SESSION…";
+"vesper.patch.no_patches" = "NO %@ PATCHES — ADD FILES FROM ULTRA EGO VSP";
+"vesper.patch.category_body" = "BODY";
+"vesper.patch.category_weapons" = "WEAPONS";
+"vesper.patch.selected" = "SELECTED";
+"vesper.patch.type" = "PATCH TYPE";
+"vesper.profile.license_subtitle" = "License duration and expiry";
+"vesper.profile.sign_out_description" = "Removes the saved key from this device";
+"vesper.profile.hide_key" = "Hide access key";
+"vesper.profile.show_key" = "Show access key";
+"vesper.game.target" = "TARGET GAME";
+"vesper.game.normal_selected" = "Free Fire Normal selected";
+"vesper.game.max_selected" = "Free Fire MAX selected";
+"vesper.game.normal_short" = "FF NORMAL";
+"vesper.game.max_short" = "FF MAX";
+"vesper.game.normal_title" = "FREE FIRE NORMAL";
+"vesper.game.max_title" = "FREE FIRE MAX";
+"vesper.game.normal_target" = "FREE FIRE • NORMAL";
+"vesper.game.max_target" = "FREE FIRE • MAX";
+"vesper.aim.activated" = "AIM HEAD ACTIVATED";

@@ -16,6 +16,7 @@ struct ContentView: View {
     @State private var patchEnabled: [String: Bool] = [:]
     @State private var isAimActivationNoticeVisible = false
     @State private var aimActivationNoticeID = UUID()
+    @State private var showVSPDisclaimer = false
     @State private var selectedAppTab = 0
     @State private var tabContentOpacity = 1.0
     @AppStorage("vesper.selectedPatchGame") private var selectedPatchGame = "normal"
@@ -36,11 +37,11 @@ struct ContentView: View {
     }
 
     private var selectedPatchGameTitle: String {
-        selectedPatchGame == "max" ? "FREE FIRE MAX" : "FF NORMAL"
+        appLanguage.text(selectedPatchGame == "max" ? "vesper.game.max_title" : "vesper.game.normal_title")
     }
 
     private var selectedPatchTargetTitle: String {
-        selectedPatchGame == "max" ? "FREE FIRE • MAX" : "FREE FIRE • NORMAL"
+        appLanguage.text(selectedPatchGame == "max" ? "vesper.game.max_target" : "vesper.game.normal_target")
     }
 
     private var selectedAimPatchIsActive: Bool {
@@ -62,10 +63,8 @@ struct ContentView: View {
                 .tag(1)
             appTab(title: appLanguage.text("vesper.tab.skin_mod"), tabTitle: appLanguage.text("vesper.tab.skin_mod"), icon: "sparkles") { skinModTab }
                 .tag(2)
-            appTab(title: appLanguage.text("vesper.tab.compatibility"), tabTitle: appLanguage.text("vesper.tab.compatibility"), icon: "iphone") { supportedDeviceTab }
-                .tag(3)
             appTab(title: appLanguage.text("vesper.tab.profile"), tabTitle: appLanguage.text("vesper.tab.profile"), icon: "person.crop.circle") { moreTab }
-                .tag(4)
+                .tag(3)
         }
         .preferredColorScheme(darkModeEnabled ? .dark : .light)
         .environment(\.layoutDirection, appLanguage == .arabic ? .rightToLeft : .leftToRight)
@@ -80,6 +79,16 @@ struct ContentView: View {
         }
         .sheet(item: $patchStore.passwordRequest, onDismiss: patchStore.cancelUnlock) { _ in
             PatchUnlockPrompt(store: patchStore)
+        }
+        .alert(appLanguage.text("vesper.patch.vsp_disclaimer_title"), isPresented: $showVSPDisclaimer) {
+            Button(appLanguage.text("vesper.patch.vsp_disclaimer_cancel"), role: .cancel) {}
+            Button(appLanguage.text("vesper.patch.vsp_disclaimer_continue")) {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                    vspEnabled = true
+                }
+            }
+        } message: {
+            Text(appLanguage.text("vesper.patch.vsp_disclaimer_message"))
         }
         .onAppear {
             syncPatchStates()
@@ -191,13 +200,13 @@ struct ContentView: View {
     private var aimTab: some View {
         VStack(spacing: 16) {
             gameIntro(
-                title: "Aimbot",
-                subtitle: "External aim assistance and lag control.",
+                title: appLanguage.text("vesper.tab.aim"),
+                subtitle: appLanguage.text("vesper.aim.subtitle"),
                 icon: "scope",
                 status: selectedAimPatchIsActive ? "ACTIVATED" : nil
             )
             if isAimActivationNoticeVisible {
-                Label("AIM HEAD ACTIVATED", systemImage: "checkmark.circle.fill")
+                Label(appLanguage.text("vesper.aim.activated"), systemImage: "checkmark.circle.fill")
                     .font(.system(size: 11, weight: .black, design: .rounded))
                     .tracking(0.7)
                     .foregroundStyle(AppTheme.success)
@@ -224,18 +233,18 @@ struct ContentView: View {
     private var aimCatalogSelector: some View {
         VesperCard(
             icon: "square.split.2x1.fill",
-            title: appLanguage.text("vesper.patch.mode_title"),
-            subtitle: appLanguage.text(vspEnabled ? "vesper.patch.vsp_description" : "vesper.patch.basic_description")
+            title: appLanguage.text("vesper.patch.features_title"),
+            subtitle: ""
         ) {
             HStack(spacing: 8) {
                 catalogModeButton(
                     title: appLanguage.text("vesper.patch.basic_title"),
-                    subtitle: appLanguage.text("vesper.patch.basic_subtitle"),
+                    subtitle: "",
                     isVSP: false
                 )
                 catalogModeButton(
                     title: appLanguage.text("vesper.patch.vsp_title"),
-                    subtitle: appLanguage.text("vesper.patch.vsp_subtitle"),
+                    subtitle: "",
                     isVSP: true
                 )
             }
@@ -247,8 +256,12 @@ struct ContentView: View {
     private func catalogModeButton(title: String, subtitle: String, isVSP: Bool) -> some View {
         let isSelected = vspEnabled == isVSP
         return Button {
-            withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
-                vspEnabled = isVSP
+            if isVSP {
+                showVSPDisclaimer = true
+            } else {
+                withAnimation(.spring(response: 0.36, dampingFraction: 0.78)) {
+                    vspEnabled = false
+                }
             }
         } label: {
             VStack(spacing: 5) {
@@ -257,10 +270,12 @@ struct ContentView: View {
                     .tracking(0.55)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
-                Text(subtitle)
-                    .font(.system(size: 9, weight: .medium, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 9, weight: .medium, design: .rounded))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                }
             }
             .foregroundStyle(isSelected ? AppTheme.paper : AppTheme.paper.opacity(0.58))
             .frame(maxWidth: .infinity, minHeight: 50)
@@ -274,7 +289,11 @@ struct ContentView: View {
 
     private var bodyWeaponsTab: some View {
         VStack(spacing: 16) {
-            gameIntro(title: "Body / Weapons", subtitle: "Body and weapons patch controls.", icon: "square.stack.3d.up")
+            gameIntro(
+                title: appLanguage.text("vesper.tab.hologram"),
+                subtitle: appLanguage.text("vesper.body.subtitle"),
+                icon: "square.stack.3d.up"
+            )
             patchGameSelector
             bodyWeaponsCategorySelector
             patchOptions(
@@ -289,8 +308,8 @@ struct ContentView: View {
 
     private var bodyWeaponsCategorySelector: some View {
         HStack(spacing: 8) {
-            bodyWeaponsCategoryButton(title: "BODY", category: "body", icon: "person.fill")
-            bodyWeaponsCategoryButton(title: "WEAPONS", category: "weapons", icon: "scope")
+            bodyWeaponsCategoryButton(title: appLanguage.text("vesper.patch.category_body"), category: "body", icon: "person.fill")
+            bodyWeaponsCategoryButton(title: appLanguage.text("vesper.patch.category_weapons"), category: "weapons", icon: "scope")
         }
         .padding(6)
         .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
@@ -307,7 +326,7 @@ struct ContentView: View {
                     .font(.system(size: 10, weight: .black, design: .rounded))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(isSelected ? "SELECTED" : "PATCH TYPE")
+                Text(appLanguage.text(isSelected ? "vesper.patch.selected" : "vesper.patch.type"))
                     .font(.system(size: 8, weight: .bold, design: .rounded))
                     .tracking(0.8)
             }
@@ -322,7 +341,11 @@ struct ContentView: View {
 
     private var skinModTab: some View {
         VStack(spacing: 16) {
-            gameIntro(title: "Skin Mod", subtitle: "Online skin patches.", icon: "sparkles")
+            gameIntro(
+                title: appLanguage.text("vesper.tab.skin_mod"),
+                subtitle: appLanguage.text("vesper.skin.subtitle"),
+                icon: "sparkles"
+            )
             patchGameSelector
             patchOptions(files: [], category: "skin", sectionTitle: selectedPatchGameTitle, targetTitle: selectedPatchTargetTitle, targetBundleID: selectedPatchBundleID)
         }
@@ -331,11 +354,11 @@ struct ContentView: View {
     private var patchGameSelector: some View {
         VesperCard(
             icon: "gamecontroller.fill",
-            title: "TARGET GAME",
-            subtitle: selectedPatchGame == "max" ? "Free Fire MAX selected" : "Free Fire Normal selected"
+            title: appLanguage.text("vesper.game.target"),
+            subtitle: appLanguage.text(selectedPatchGame == "max" ? "vesper.game.max_selected" : "vesper.game.normal_selected")
         ) {
             HStack(spacing: 10) {
-                GameChip(title: "FF NORMAL", game: "normal",
+                GameChip(title: appLanguage.text("vesper.game.normal_short"), game: "normal",
                     selectedGame: $selectedPatchGame,
                     parentState: $selectedPatchGame)
                 Spacer(minLength: 6)
@@ -347,7 +370,7 @@ struct ContentView: View {
                 .toggleStyle(VesperToggleStyle())
                 .accessibilityLabel("Free Fire MAX")
                 Spacer(minLength: 6)
-                GameChip(title: "FF MAX", game: "max",
+                GameChip(title: appLanguage.text("vesper.game.max_short"), game: "max",
                     selectedGame: $selectedPatchGame,
                     parentState: $selectedPatchGame)
             }
@@ -490,11 +513,11 @@ struct ContentView: View {
         let categoryIcon = category == "skin" ? "sparkles" : (category == "esp" ? "eye.fill" : (category == "body" ? "person.fill" : (category == "weapons" ? "scope" : (category == "hologram" ? "cube.transparent" : "scope"))))
         let cardSubtitle: String
         switch category {
-        case "aim": cardSubtitle = "Aim assist configuration"
-        case "skin": cardSubtitle = "Skin patch configuration"
-        case "body": cardSubtitle = "Player body patch configuration"
-        case "weapons": cardSubtitle = "Weapon patch configuration"
-        default: cardSubtitle = "Visual patch configuration"
+        case "aim": cardSubtitle = appLanguage.text("vesper.patch.aim_subtitle")
+        case "skin": cardSubtitle = appLanguage.text("vesper.patch.skin_subtitle")
+        case "body": cardSubtitle = appLanguage.text("vesper.patch.body_subtitle")
+        case "weapons": cardSubtitle = appLanguage.text("vesper.patch.weapons_subtitle")
+        default: cardSubtitle = appLanguage.text("vesper.patch.visual_subtitle")
         }
         let catalogMode = category == "aim" ? selectedCatalogMode : "basic"
         let remotePatches = patchStore.remoteEntries(category: category, bundleID: targetBundleID, catalogMode: catalogMode)
@@ -533,28 +556,32 @@ struct ContentView: View {
     @ViewBuilder
     private func emptyPatchState(category: String) -> some View {
         if patchStore.hasManifestSyncError {
-            Label("SYNCING PATCH CATALOG…", systemImage: "arrow.triangle.2.circlepath")
+            Label(appLanguage.text("vesper.patch.syncing"), systemImage: "arrow.triangle.2.circlepath")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.secondaryAccent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 14)
         } else if patchStore.isBusy {
-            Label("SYNCING PATCH CATALOG…", systemImage: "arrow.down.circle")
+            Label(appLanguage.text("vesper.patch.syncing"), systemImage: "arrow.down.circle")
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.secondaryAccent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 14)
         } else if patchStore.hasCompletedInitialSync {
-            Text("NO \(category.uppercased()) PATCHES — ADD FILES FROM VESPER")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
-                .foregroundStyle(AppTheme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 14)
+            if category == "aim" {
+                EmptyView()
+            } else {
+                Text(appLanguage.text("vesper.patch.no_patches", category.uppercased()))
+                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .foregroundStyle(AppTheme.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 14)
+            }
         } else {
-            Text("WAITING FOR ACTIVATION SESSION…")
+            Text(appLanguage.text("vesper.patch.waiting"))
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .foregroundStyle(AppTheme.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)

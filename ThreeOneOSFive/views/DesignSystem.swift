@@ -133,11 +133,13 @@ struct VesperCardHeader: View {
                     .foregroundStyle(AppTheme.paper)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
-                Text(subtitle)
-                    .font(.system(size: 12, weight: .medium, design: .rounded))
-                    .foregroundStyle(AppTheme.muted)
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.82)
+                if !subtitle.isEmpty {
+                    Text(subtitle)
+                        .font(.system(size: 12, weight: .medium, design: .rounded))
+                        .foregroundStyle(AppTheme.muted)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.82)
+                }
             }
             Spacer(minLength: 0)
         }

@@ -17,7 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 SOURCE_DIR = ROOT / "ThreeOneOSFive"
 OUTPUT = SOURCE_DIR / "helpers" / "EmbeddedLocalizations.generated.swift"
-LOCALES = ("en", "es", "pt-BR", "vi", "zh-Hans", "ru", "ar")
+LOCALES = ("en", "es", "pt-BR", "vi", "zh-Hans", "ru", "fr", "ar")
 ENTRY = re.compile(r'^\s*("(?:\\.|[^"\\])*")\s*=\s*("(?:\\.|[^"\\])*")\s*;\s*$')
 CHUNK_SIZE = 96
 

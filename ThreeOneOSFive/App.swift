@@ -304,7 +304,7 @@ private struct WelcomeView: View {
                     .frame(width: 104, height: 104)
                     .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
                     .overlay(RoundedRectangle(cornerRadius: 26, style: .continuous).stroke(AppTheme.accent.opacity(0.7), lineWidth: 1.5))
-                Text("WELCOME TO VESPER")
+                Text("WELCOME TO ULTRA EGO VSP")
                     .font(.system(size: 20, weight: .black, design: .rounded))
                     .tracking(1.4)
                     .foregroundStyle(AppTheme.paper)

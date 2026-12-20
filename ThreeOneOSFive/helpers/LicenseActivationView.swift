@@ -28,7 +28,7 @@ struct LicenseActivationView: View {
                         emblem
                             .padding(.top, 8)
 
-                        Text("VESPER")
+                        Text("ULTRA EGO VSP")
                             .font(.system(size: 17, weight: .black, design: .rounded))
                             .tracking(6)
                             .foregroundStyle(
@@ -139,7 +139,7 @@ struct LicenseActivationView: View {
                         .foregroundStyle(.white)
                 }
 
-                TextField("VESPER-XXXX-XXXX", text: $key)
+                TextField("LICENSE-XXXX-XXXX", text: $key)
                     .focused($keyFocused)
                     .textInputAutocapitalization(.characters)
                     .autocorrectionDisabled()
