@@ -296,7 +296,8 @@ struct ContentView: View {
             subtitle: selectedPatchGame == "max" ? "Free Fire MAX selected" : "Free Fire Normal selected"
         ) {
             HStack(spacing: 10) {
-                GameChip(title: "FF NORMAL", game: "normal")
+                GameChip(title: "FF NORMAL", game: "normal",
+                    selectedGame: $selectedPatchGame)
                 Spacer(minLength: 6)
                 Toggle("", isOn: Binding(
                     get: { selectedPatchGame == "max" },
@@ -306,7 +307,8 @@ struct ContentView: View {
                 .toggleStyle(VesperToggleStyle())
                 .accessibilityLabel("Free Fire MAX")
                 Spacer(minLength: 6)
-                GameChip(title: "FF MAX", game: "max")
+                GameChip(title: "FF MAX", game: "max",
+                    selectedGame: $selectedPatchGame)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -316,9 +318,10 @@ struct ContentView: View {
     private struct GameChip: View {
         let title: String
         let game: String
+        @Binding var selectedGame: String
 
         var body: some View {
-            let isSelected = selectedPatchGame == game
+            let isSelected = selectedGame == game
             let tint = game == "max" ? AppTheme.ffMaxOrange : AppTheme.ffNormalBlue
             Text(title)
                 .font(.system(size: 11, weight: .black, design: .rounded))
@@ -336,7 +339,10 @@ struct ContentView: View {
                         .stroke(isSelected ? tint : AppTheme.border, lineWidth: 1)
                 )
                 .contentShape(Rectangle())
-                .onTapGesture { selectPatchGame(game) }
+                .onTapGesture {
+                    selectedGame = game
+                    selectPatchGame(game)
+                }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
