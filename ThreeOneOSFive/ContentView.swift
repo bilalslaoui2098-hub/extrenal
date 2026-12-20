@@ -297,7 +297,8 @@ struct ContentView: View {
         ) {
             HStack(spacing: 10) {
                 GameChip(title: "FF NORMAL", game: "normal",
-                    selectedGame: $selectedPatchGame)
+                    selectedGame: $selectedPatchGame,
+                    parentState: $selectedPatchGame)
                 Spacer(minLength: 6)
                 Toggle("", isOn: Binding(
                     get: { selectedPatchGame == "max" },
@@ -308,7 +309,8 @@ struct ContentView: View {
                 .accessibilityLabel("Free Fire MAX")
                 Spacer(minLength: 6)
                 GameChip(title: "FF MAX", game: "max",
-                    selectedGame: $selectedPatchGame)
+                    selectedGame: $selectedPatchGame,
+                    parentState: $selectedPatchGame)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -319,6 +321,7 @@ struct ContentView: View {
         let title: String
         let game: String
         @Binding var selectedGame: String
+        let parentState: Binding<String>?
 
         var body: some View {
             let isSelected = selectedGame == game
@@ -341,8 +344,9 @@ struct ContentView: View {
                 .contentShape(Rectangle())
                 .onTapGesture {
                     selectedGame = game
+                    guard let parent = parentState else { return }
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
-                        selectedPatchGame = game
+                        parent.wrappedValue = game
                     }
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
