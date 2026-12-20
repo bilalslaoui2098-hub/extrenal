@@ -6,13 +6,21 @@ SERVICE="vesperdash"
 APP_DIR="${VESPERDASH_APP_DIR:-/opt/vesperdash/app}"
 STATIC_FILE="$APP_DIR/static/index.html"
 BACKUP_DIR="/opt/vesperdash/backups"
+ADMIN_ENV_FILE="${VESPERDASH_ADMIN_ENV_FILE:-/etc/vesperdash/admin.env}"
 
 [[ "$(id -u)" -eq 0 ]] || { echo "Run this command as root (use sudo)." >&2; exit 1; }
 [[ -r /dev/tty && -w /dev/tty ]] || { echo "Run this from an interactive VPS terminal." >&2; exit 1; }
 [[ -f "$ENV_FILE" && ! -L "$ENV_FILE" ]] || { echo "Missing or unsafe $ENV_FILE." >&2; exit 1; }
 [[ -f "$STATIC_FILE" && ! -L "$STATIC_FILE" ]] || { echo "Dashboard page not found at $STATIC_FILE." >&2; exit 1; }
 
-ENV_MODE="$(stat -c '%a' "$ENV_FILE")"
+if [[ -e "$ADMIN_ENV_FILE" || -L "$ADMIN_ENV_FILE" ]]; then
+  CREDENTIALS_ENV_FILE="$ADMIN_ENV_FILE"
+else
+  CREDENTIALS_ENV_FILE="$ENV_FILE"
+fi
+[[ -f "$CREDENTIALS_ENV_FILE" && ! -L "$CREDENTIALS_ENV_FILE" ]] || { echo "Missing or unsafe admin environment file: $CREDENTIALS_ENV_FILE." >&2; exit 1; }
+
+ENV_MODE="$(stat -c '%a' "$CREDENTIALS_ENV_FILE")"
 if (( (8#$ENV_MODE & 8#077) != 0 )); then
   echo "Refusing to use an environment file accessible by group or others." >&2
   exit 1
@@ -28,7 +36,7 @@ chown root:root "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 ENV_BACKUP="$TMP_DIR/vesperdash.env.before-admin-reset"
 STATIC_BACKUP="$BACKUP_DIR/dashboard-index.before-admin-reset-$STAMP-$$.html"
-cp -p "$ENV_FILE" "$ENV_BACKUP"
+cp -p "$CREDENTIALS_ENV_FILE" "$ENV_BACKUP"
 cp -p "$STATIC_FILE" "$STATIC_BACKUP"
 chmod 600 "$ENV_BACKUP" "$STATIC_BACKUP"
 
@@ -43,9 +51,9 @@ rollback_on_exit() {
       cp -p "$STATIC_BACKUP" "$STATIC_FILE" || true
     fi
     if (( ENV_CHANGED )); then
-      cp -p "$ENV_BACKUP" "$ENV_FILE" || true
-      chmod 600 "$ENV_FILE" || true
-      chown root:root "$ENV_FILE" || true
+      cp -p "$ENV_BACKUP" "$CREDENTIALS_ENV_FILE" || true
+      chmod 600 "$CREDENTIALS_ENV_FILE" || true
+      chown root:root "$CREDENTIALS_ENV_FILE" || true
     fi
     if (( ENV_CHANGED || STATIC_CHANGED )); then
       systemctl restart "$SERVICE" >/dev/null 2>&1 || true
@@ -67,7 +75,7 @@ if grep -Eqi 'Use legacy admin token|X-Admin-Token|id="token"' "$NEW_INDEX"; the
 fi
 
 ENV_CHANGED=1
-python3 - "$ENV_FILE" "$CREDENTIALS" <<'PY'
+python3 - "$CREDENTIALS_ENV_FILE" "$CREDENTIALS" <<'PY'
 import json
 import os
 import secrets
