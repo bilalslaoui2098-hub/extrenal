@@ -341,7 +341,9 @@ struct ContentView: View {
                 .contentShape(Rectangle())
                 .onTapGesture {
                     selectedGame = game
-                    selectPatchGame(game)
+                    withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                        selectedPatchGame = game
+                    }
                 }
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
