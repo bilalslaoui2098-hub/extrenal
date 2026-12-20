@@ -539,3 +539,7 @@
 "settings.more_detail" = "Color, language and support";
 "settings.rainbow" = "Rainbow RGB";
 "settings.rainbow_active" = "Rainbow colors are active";
+"vesper.profile.appearance" = "APPEARANCE";
+"vesper.profile.appearance_subtitle" = "Theme and colors";
+"vesper.profile.dark_mode" = "DARK MODE";
+"vesper.profile.dark_mode_subtitle" = "Dark charcoal interface";

@@ -1,74 +1,71 @@
 import SwiftUI
 import UIKit
 
+/// Purple neon popup login: dripping neon crown, glowing VESPER emblem and a single key field.
 struct LicenseActivationView: View {
     @ObservedObject var manager: LicenseManager
     @State private var key = ""
-    @State private var popIn = false
-    @State private var brandIn = false
-    @State private var glowPulse = false
-    @State private var ringSpin = false
+    @State private var entered = false
+    @State private var glow = false
     @State private var shake: CGFloat = 0
     @FocusState private var keyFocused: Bool
 
+    private let violet = Color(red: 0.62, green: 0.38, blue: 1.0)
+    private let violetBright = Color(red: 0.82, green: 0.64, blue: 1.0)
+    private let violetDeep = Color(red: 0.34, green: 0.15, blue: 0.60)
+
     var body: some View {
         ZStack {
-            LoginBackdrop()
-                .ignoresSafeArea()
+            PurpleNeonBackdrop()
 
-            ScrollViewReader { proxy in
+            GeometryReader { geo in
                 ScrollView(showsIndicators: false) {
                     VStack(spacing: 0) {
-                        Color.clear.frame(height: 26)
+                        NeonDrips()
+                            .frame(height: 76)
+                            .padding(.horizontal, -14)
 
-                        brandMark
-                            .padding(.bottom, 22)
-                            .opacity(brandIn ? 1 : 0)
-                            .offset(y: brandIn ? 0 : 14)
-                            .scaleEffect(brandIn ? 1 : 0.92)
+                        emblem
+                            .padding(.top, 8)
 
-                        popupCard
-                            .padding(.horizontal, 20)
-                            .opacity(popIn ? 1 : 0)
-                            .scaleEffect(popIn ? 1 : 0.86, anchor: .center)
-                            .offset(y: popIn ? 0 : 34)
-                            .id("activation-card")
+                        Text("VESPER")
+                            .font(.system(size: 17, weight: .black, design: .rounded))
+                            .tracking(6)
+                            .foregroundStyle(
+                                LinearGradient(
+                                    colors: [violetBright, violet],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            )
+                            .shadow(color: violet.opacity(0.85), radius: 12)
+                            .padding(.top, 2)
 
-                        Text("VESPER • SECURE LICENSE CHECK")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
-                            .tracking(1.2)
-                            .foregroundStyle(.white.opacity(0.34))
-                            .padding(.top, 18)
-                            .padding(.horizontal, 20)
-                            .opacity(popIn ? 1 : 0)
+                        form
+                            .padding(.horizontal, 22)
+                            .padding(.top, 20)
 
-                        Color.clear.frame(height: 28)
+                        footer
+                            .padding(.top, 16)
+
+                        Color.clear.frame(height: 30)
                     }
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, minHeight: geo.size.height, alignment: .top)
+                    .opacity(entered ? 1 : 0)
+                    .scaleEffect(entered ? 1 : 0.92)
+                    .offset(y: entered ? 0 : 28)
                 }
                 .scrollDismissesKeyboard(.interactively)
-                .onChange(of: keyFocused) { focused in
-                    guard focused else { return }
-                    withAnimation(.spring(response: 0.45, dampingFraction: 0.86)) {
-                        proxy.scrollTo("activation-card", anchor: .center)
-                    }
-                }
             }
         }
         .onAppear {
             if key.isEmpty, let savedKey = manager.rememberedKey() {
                 key = savedKey
             }
-            withAnimation(.spring(response: 0.70, dampingFraction: 0.82)) {
-                brandIn = true
+            withAnimation(.spring(response: 0.72, dampingFraction: 0.80)) {
+                entered = true
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                withAnimation(.spring(response: 0.66, dampingFraction: 0.78)) {
-                    popIn = true
-                }
-            }
-            glowPulse = true
-            ringSpin = true
+            glow = true
         }
         .onChange(of: manager.message) { _ in
             guard manager.message != nil, !manager.isBusy, !manager.isActive else { return }
@@ -83,231 +80,182 @@ struct LicenseActivationView: View {
         .preferredColorScheme(.dark)
     }
 
-    // MARK: - Brand
+    // MARK: - Emblem
 
-    private var brandMark: some View {
-        VStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .fill(AppTheme.accent.opacity(glowPulse ? 0.26 : 0.10))
-                    .frame(width: 132, height: 132)
-                    .blur(radius: 26)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: glowPulse)
+    private var emblem: some View {
+        ZStack {
+            Image("VesperEmblem")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 240, height: 190)
+                .colorMultiply(violet)
+                .blur(radius: 18)
+                .opacity(glow ? 0.65 : 0.35)
+                .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: glow)
 
-                Circle()
-                    .stroke(AppTheme.borderStrong, lineWidth: 1)
-                    .frame(width: 104, height: 104)
-
-                Circle()
-                    .trim(from: 0.04, to: 0.52)
-                    .stroke(
-                        AngularGradient(
-                            colors: [AppTheme.accent, AppTheme.secondaryAccent, AppTheme.accent.opacity(0.05), AppTheme.accent],
-                            center: .center
-                        ),
-                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
-                    )
-                    .frame(width: 112, height: 112)
-                    .rotationEffect(.degrees(ringSpin ? 360 : 0))
-                    .animation(.linear(duration: 9).repeatForever(autoreverses: false), value: ringSpin)
-
-                Image("VesperLogo")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 84, height: 84)
-                    .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 24, style: .continuous)
-                            .stroke(AppTheme.secondaryAccent.opacity(0.85), lineWidth: 1.5)
-                    )
-                    .shadow(color: AppTheme.accent.opacity(glowPulse ? 0.45 : 0.20), radius: glowPulse ? 22 : 10)
-                    .animation(.easeInOut(duration: 2.8).repeatForever(autoreverses: true), value: glowPulse)
-            }
-            .frame(height: 128)
-
-            VStack(spacing: 5) {
-                Text("VESPER")
-                    .font(.system(size: 27, weight: .black, design: .rounded))
-                    .tracking(2.4)
-                    .foregroundStyle(AppTheme.paper)
-                Text("LICENSE ACCESS")
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .tracking(2.6)
-                    .foregroundStyle(AppTheme.secondaryAccent)
-            }
+            Image("VesperEmblem")
+                .resizable()
+                .scaledToFit()
+                .frame(width: 232, height: 184)
+                .colorMultiply(violetBright)
+                .shadow(color: violet.opacity(0.90), radius: 16)
+                .shadow(color: violet.opacity(0.45), radius: 34)
+                .scaleEffect(glow ? 1.03 : 0.99)
+                .animation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true), value: glow)
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("VESPER")
+        .frame(height: 196)
+        .accessibilityHidden(true)
     }
 
-    // MARK: - Popup card
+    // MARK: - Form
 
-    private var popupCard: some View {
-        VStack(alignment: .leading, spacing: 16) {
+    private var form: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Enter your key")
+                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.94))
+
             HStack(spacing: 12) {
-                VesperIconTile(icon: manager.isBusy ? "arrow.triangle.2.circlepath" : "lock.shield.fill", size: 44)
-                    .rotationEffect(.degrees(manager.isBusy ? 180 : 0))
-                    .animation(.easeInOut(duration: 0.40), value: manager.isBusy)
-
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(manager.isBusy ? "VERIFYING LICENSE" : "LICENSE REQUIRED")
-                        .font(.system(size: 14, weight: .black, design: .rounded))
-                        .tracking(0.5)
-                        .foregroundStyle(AppTheme.paper)
-                    Text("VESPER • LICENSE")
-                        .font(.system(size: 9, weight: .bold, design: .rounded))
-                        .tracking(1.4)
-                        .foregroundStyle(AppTheme.secondaryAccent)
-                }
-                Spacer(minLength: 0)
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(AppTheme.accent.opacity(0.85))
-            }
-
-            Text("Enter your license key to unlock VESPER.")
-                .font(.system(size: 13, weight: .medium, design: .rounded))
-                .foregroundStyle(AppTheme.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("LICENSE KEY")
-                    .font(.system(size: 9, weight: .black, design: .rounded))
-                    .tracking(1.6)
-                    .foregroundStyle(AppTheme.secondaryAccent)
-
-                HStack(spacing: 10) {
-                    Image(systemName: "key.horizontal.fill")
-                        .font(.system(size: 15, weight: .bold))
-                        .foregroundStyle(keyFocused ? AppTheme.secondaryAccent : AppTheme.muted)
-                    TextField("Enter license key", text: $key)
-                        .focused($keyFocused)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .submitLabel(.done)
-                        .onSubmit { activate() }
-                        .font(.system(size: 15, weight: .medium, design: .monospaced))
-                        .foregroundStyle(AppTheme.paper)
-                        .tint(AppTheme.accent)
-                        .accessibilityIdentifier("license-field")
-                }
-                .padding(.horizontal, 14)
-                .frame(height: 54)
-                .background(AppTheme.rowBackground, in: RoundedRectangle(cornerRadius: 15, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 15, style: .continuous)
-                        .stroke(
-                            keyFocused ? AppTheme.accent.opacity(0.90) : AppTheme.border,
-                            lineWidth: keyFocused ? 1.5 : 1
+                ZStack {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [violet, violetDeep],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
                         )
-                )
-                .shadow(color: keyFocused ? AppTheme.accent.opacity(0.24) : .clear, radius: 12)
-                .animation(.easeOut(duration: 0.22), value: keyFocused)
-            }
-
-            HStack(spacing: 5) {
-                Text("You don't have a key?")
-                    .foregroundStyle(AppTheme.muted)
-                Button("Contact") {
-                    if let url = URL(string: "https://discord.gg/VqkjH4pJv") {
-                        UIApplication.shared.open(url)
-                    }
+                        .frame(width: 30, height: 30)
+                        .shadow(color: violet.opacity(0.7), radius: 6)
+                    Image(systemName: "key.fill")
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
                 }
-                .fontWeight(.black)
-                .foregroundStyle(AppTheme.secondaryAccent)
-                .accessibilityIdentifier("license-contact-owner")
+
+                TextField("VESPER-XXXX-XXXX", text: $key)
+                    .focused($keyFocused)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .submitLabel(.done)
+                    .onSubmit { activate() }
+                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .tint(violetBright)
+                    .accessibilityIdentifier("license-field")
             }
-            .font(.system(size: 12, weight: .semibold, design: .rounded))
-            .frame(maxWidth: .infinity, alignment: .center)
+            .padding(.horizontal, 12)
+            .frame(height: 54)
+            .background(Color.black.opacity(0.42), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .stroke(keyFocused ? violetBright.opacity(0.95) : violet.opacity(0.28), lineWidth: keyFocused ? 1.5 : 1)
+            )
+            .shadow(color: keyFocused ? violet.opacity(0.42) : .clear, radius: 14)
+            .animation(.easeOut(duration: 0.22), value: keyFocused)
 
             Button(action: activate) {
-                HStack(spacing: 9) {
+                HStack(spacing: 10) {
                     if manager.isBusy {
-                        ProgressView().tint(AppTheme.ink)
-                    } else {
-                        Image(systemName: "arrow.right.circle.fill")
+                        ProgressView().tint(.white)
                     }
-                    Text(manager.isBusy ? "VERIFYING…" : "VERIFY AND CONTINUE")
+                    Text(manager.isBusy ? "VERIFYING…" : "Sign in")
+                    if !manager.isBusy {
+                        Image(systemName: "arrow.right")
+                    }
                 }
-                .font(.system(size: 13, weight: .black, design: .rounded))
-                .tracking(0.5)
-                .foregroundStyle(AppTheme.ink)
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .font(.system(size: 15, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 52)
                 .background(
                     LinearGradient(
-                        colors: [AppTheme.secondaryAccent, AppTheme.accent],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+                        colors: [Color(red: 0.22, green: 0.17, blue: 0.31), Color(red: 0.11, green: 0.09, blue: 0.17)],
+                        startPoint: .top,
+                        endPoint: .bottom
                     ),
-                    in: RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                 )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(AppTheme.secondaryAccent.opacity(0.60), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(violet.opacity(0.48), lineWidth: 1)
                 )
-                .shadow(color: AppTheme.accent.opacity(0.34), radius: 16, y: 7)
+                .shadow(color: violet.opacity(0.30), radius: 16, y: 6)
             }
-            .buttonStyle(VesperPressStyle())
+            .buttonStyle(VesperNeonPressStyle())
             .disabled(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || manager.isBusy)
             .opacity(key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.50 : 1)
             .animation(.easeOut(duration: 0.20), value: manager.isBusy)
             .animation(.easeOut(duration: 0.20), value: key.isEmpty)
+            .padding(.top, 8)
 
             if let message = manager.message {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: manager.isActive ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(manager.isActive ? AppTheme.success : AppTheme.secondaryAccent)
+                        .foregroundStyle(manager.isActive ? Color(red: 0.50, green: 0.90, blue: 0.68) : violetBright)
                         .padding(.top, 1)
                     Text(message)
                         .font(.system(size: 12, weight: .bold, design: .rounded))
-                        .foregroundStyle(AppTheme.paper.opacity(0.95))
+                        .foregroundStyle(.white.opacity(0.95))
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                 }
-                .padding(.horizontal, 14)
-                .padding(.vertical, 11)
-                .background(
-                    (manager.isActive ? AppTheme.success : AppTheme.accent).opacity(0.12),
-                    in: RoundedRectangle(cornerRadius: 13, style: .continuous)
-                )
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+                .background(violet.opacity(0.14), in: RoundedRectangle(cornerRadius: 11, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 13, style: .continuous)
-                        .stroke((manager.isActive ? AppTheme.success : AppTheme.accent).opacity(0.32), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .stroke(violet.opacity(0.38), lineWidth: 1)
                 )
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(20)
+        .padding(.horizontal, 18)
+        .padding(.vertical, 20)
         .background(
             LinearGradient(
-                colors: [Color(red: 0.105, green: 0.098, blue: 0.105), Color(red: 0.065, green: 0.065, blue: 0.075)],
+                colors: [Color(red: 0.085, green: 0.07, blue: 0.12), Color(red: 0.045, green: 0.038, blue: 0.07)],
                 startPoint: .topLeading,
                 endPoint: .bottomTrailing
             ),
-            in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+            in: RoundedRectangle(cornerRadius: 20, style: .continuous)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 26, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .stroke(
                     LinearGradient(
-                        colors: [
-                            AppTheme.secondaryAccent.opacity(0.55),
-                            AppTheme.border,
-                            AppTheme.accent.opacity(0.35)
-                        ],
+                        colors: [violet.opacity(0.85), violetDeep.opacity(0.35), violet.opacity(0.60)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
-                    lineWidth: 1
+                    lineWidth: 1.2
                 )
         )
-        .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 16)
-        .shadow(color: AppTheme.accent.opacity(0.14), radius: 26, x: 0, y: 8)
-        .modifier(VesperShakeEffect(animatableData: shake))
+        .shadow(color: Color.black.opacity(0.60), radius: 26, y: 14)
+        .shadow(color: violet.opacity(0.22), radius: 26, y: 4)
+        .modifier(VesperNeonShake(animatableData: shake))
         .animation(.spring(response: 0.35, dampingFraction: 0.82), value: manager.message)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 6) {
+            Text("No account?")
+                .foregroundStyle(.white.opacity(0.56))
+            Button {
+                if let url = URL(string: "https://t.me/YAGAMIxIOS") {
+                    UIApplication.shared.open(url)
+                }
+            } label: {
+                Text("BUY KEY")
+                    .fontWeight(.heavy)
+                    .foregroundStyle(violetBright)
+                    .shadow(color: violet.opacity(0.85), radius: 8)
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("license-contact-owner")
+        }
+        .font(.system(size: 13, weight: .semibold, design: .rounded))
+        .frame(maxWidth: .infinity, alignment: .center)
     }
 
     private func activate() {
@@ -317,7 +265,97 @@ struct LicenseActivationView: View {
     }
 }
 
-private struct VesperPressStyle: ButtonStyle {
+// MARK: - Neon building blocks
+
+private struct NeonDrips: View {
+    @State private var shimmer = false
+    private let lengths: [CGFloat] = [0.34, 0.60, 0.88, 0.48, 0.76, 0.42, 1.0, 0.54, 0.82, 0.38, 0.68, 0.46]
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let height = geo.size.height
+            let count = lengths.count
+            let slot = width / CGFloat(count)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(
+                    colors: [Color(red: 0.52, green: 0.28, blue: 0.95), Color(red: 0.86, green: 0.68, blue: 1.0)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                .frame(width: width, height: 6)
+
+                ForEach(0..<count, id: \.self) { index in
+                    let dripWidth = slot * 0.66
+                    Capsule(style: .continuous)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color(red: 0.55, green: 0.30, blue: 0.98), Color(red: 0.88, green: 0.72, blue: 1.0)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: dripWidth, height: height * lengths[index])
+                        .offset(x: slot * CGFloat(index) + (slot - dripWidth) / 2)
+                        .shadow(color: Color(red: 0.62, green: 0.36, blue: 1.0).opacity(0.90), radius: 9)
+                }
+            }
+            .opacity(shimmer ? 0.84 : 1)
+            .animation(.easeInOut(duration: 2.4).repeatForever(autoreverses: true), value: shimmer)
+        }
+        .onAppear { shimmer = true }
+        .accessibilityHidden(true)
+    }
+}
+
+private struct PurpleNeonBackdrop: View {
+    @State private var drift = false
+    private let sparks: [(x: CGFloat, y: CGFloat, size: CGFloat)] = [
+        (132, -250, 7), (148, -120, 5), (-140, -180, 6),
+        (120, 60, 4), (-128, 150, 6), (138, 250, 5), (-90, -290, 4)
+    ]
+
+    var body: some View {
+        ZStack {
+            LinearGradient(
+                colors: [
+                    Color(red: 0.085, green: 0.05, blue: 0.15),
+                    Color(red: 0.035, green: 0.028, blue: 0.06),
+                    Color(red: 0.015, green: 0.012, blue: 0.025)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+
+            Circle()
+                .fill(Color(red: 0.45, green: 0.22, blue: 0.88).opacity(0.34))
+                .frame(width: 320, height: 320)
+                .blur(radius: 80)
+                .offset(x: -130, y: drift ? -230 : -165)
+
+            Circle()
+                .fill(Color(red: 0.58, green: 0.26, blue: 0.96).opacity(0.20))
+                .frame(width: 260, height: 260)
+                .blur(radius: 70)
+                .offset(x: 140, y: drift ? 250 : 190)
+
+            ForEach(0..<sparks.count, id: \.self) { index in
+                let spark = sparks[index]
+                Image(systemName: "triangle.fill")
+                    .font(.system(size: spark.size))
+                    .foregroundStyle(Color(red: 0.68, green: 0.46, blue: 1.0).opacity(0.55))
+                    .rotationEffect(.degrees(90))
+                    .offset(x: spark.x, y: spark.y + (drift ? -16 : 16))
+                    .shadow(color: Color(red: 0.62, green: 0.40, blue: 1.0).opacity(0.85), radius: 6)
+            }
+        }
+        .ignoresSafeArea()
+        .animation(.easeInOut(duration: 8).repeatForever(autoreverses: true), value: drift)
+        .onAppear { drift = true }
+    }
+}
+
+private struct VesperNeonPressStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.97 : 1)
@@ -326,47 +364,12 @@ private struct VesperPressStyle: ButtonStyle {
     }
 }
 
-private struct VesperShakeEffect: GeometryEffect {
+private struct VesperNeonShake: GeometryEffect {
     var travel: CGFloat = 7
     var animatableData: CGFloat
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         let offset = travel * CGFloat(sin(Double(animatableData) * Double.pi * 4))
         return ProjectionTransform(CGAffineTransform(translationX: offset, y: 0))
-    }
-}
-
-/// Dark backdrop with two slow amber glows (low-cost: blurred circles, no canvases).
-struct LoginBackdrop: View {
-    @State private var drift = false
-
-    var body: some View {
-        ZStack {
-            AppTheme.pageBackground
-
-            LinearGradient(
-                colors: [
-                    Color(red: 0.12, green: 0.075, blue: 0.035).opacity(0.70),
-                    AppTheme.pageBackground.opacity(0.30),
-                    AppTheme.pageBackground
-                ],
-                startPoint: .topTrailing,
-                endPoint: .bottomLeading
-            )
-
-            Circle()
-                .fill(AppTheme.accent.opacity(0.20))
-                .frame(width: 270, height: 270)
-                .blur(radius: 60)
-                .offset(x: drift ? 130 : -120, y: drift ? -270 : -210)
-
-            Circle()
-                .fill(AppTheme.accentDeep.opacity(0.22))
-                .frame(width: 230, height: 230)
-                .blur(radius: 60)
-                .offset(x: drift ? -125 : 115, y: drift ? 300 : 235)
-        }
-        .animation(.easeInOut(duration: 9).repeatForever(autoreverses: true), value: drift)
-        .onAppear { drift = true }
     }
 }

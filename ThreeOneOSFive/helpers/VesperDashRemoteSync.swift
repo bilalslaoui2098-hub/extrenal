@@ -7,7 +7,7 @@ enum VesperStringVault {
     static let vesperDashClientSessionURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 59, 42, 51, 116, 44, 63, 41, 42, 63, 40, 62, 59, 41, 50, 116, 57, 53, 55, 117, 59, 42, 51, 117, 57, 54, 51, 63, 52, 46, 117, 41, 63, 41, 41, 51, 53, 52])
     static let vesperDashPatchesURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 59, 42, 51, 116, 44, 63, 41, 42, 63, 40, 62, 59, 41, 50, 116, 57, 53, 55, 117, 59, 42, 51, 117, 42, 59, 46, 57, 50, 63, 41])
     static let vesperDashSettingsURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 59, 42, 51, 116, 44, 63, 41, 42, 63, 40, 62, 59, 41, 50, 116, 57, 53, 55, 117, 59, 42, 51, 117, 41, 63, 46, 46, 51, 52, 61, 41])
-    static let vesperChannelURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 12, 63, 41, 42, 63, 40, 31, 34, 46, 40, 63, 52, 59, 54])
+    static let vesperChannelURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 3, 27, 29, 27, 23, 19, 34, 19, 21, 9])
     static let nullzthURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 20, 47, 54, 54, 0, 46, 50])
     static let nullzthChannelURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 46, 116, 55, 63, 117, 113, 111, 18, 18, 59, 0, 47, 40, 18, 10, 27, 99, 50, 21, 13, 23, 98])
     static let tiktokURL = decode([50, 46, 46, 42, 41, 96, 117, 117, 45, 45, 45, 116, 46, 51, 49, 46, 53, 49, 116, 57, 53, 55, 117, 26, 63, 54, 5, 48, 63, 60, 40, 35, 5, 5, 5, 101, 5, 40, 103, 107, 124, 5, 46, 103, 0, 14, 119, 99, 99, 49, 109, 43, 25, 35, 42, 31, 51, 108, 45])
@@ -212,12 +212,12 @@ struct VesperAppSettings: Decodable {
         appName: "VESPER",
         developerName: "Yagami",
         developerSubtitle: "VESPER Developer",
-        channelName: "VESPER Discord Server",
-        channelHandle: "Discord",
-        channelURL: "https://discord.gg/VqkjH4pJv",
-        ownerName: "VESPER Owner",
-        ownerHandle: "@Rybkx",
-        ownerURL: "https://discord.gg/VqkjH4pJv",
+        channelName: "VESPER Telegram Channel",
+        channelHandle: "@YAGAMIxIOS",
+        channelURL: "https://t.me/YAGAMIxIOS",
+        ownerName: "YAGAMIxIOS",
+        ownerHandle: "@YAGAMIxIOS",
+        ownerURL: "https://t.me/YAGAMIxIOS",
         footerText: "VESPER • READY"
     )
 
@@ -238,11 +238,15 @@ struct VesperAppSettings: Decodable {
         developerName = try currentValue(.developerName, fallback: f.developerName)
         developerSubtitle = try currentValue(.developerSubtitle, fallback: f.developerSubtitle)
         channelName = try currentValue(.channelName, fallback: f.channelName)
-        channelHandle = try currentValue(.channelHandle, fallback: f.channelHandle)
-        channelURL = try currentValue(.channelURL, fallback: f.channelURL)
+        let rawChannelHandle = try currentValue(.channelHandle, fallback: f.channelHandle)
+        channelHandle = rawChannelHandle.lowercased().contains("discord") ? f.channelHandle : rawChannelHandle
+        let rawChannelURL = try currentValue(.channelURL, fallback: f.channelURL)
+        channelURL = rawChannelURL.lowercased().contains("discord") ? f.channelURL : rawChannelURL
         ownerName = try currentValue(.ownerName, fallback: f.ownerName)
-        ownerHandle = try currentValue(.ownerHandle, fallback: f.ownerHandle)
-        ownerURL = try currentValue(.ownerURL, fallback: f.ownerURL)
+        let rawOwnerHandle = try currentValue(.ownerHandle, fallback: f.ownerHandle)
+        ownerHandle = rawOwnerHandle.lowercased().contains("discord") ? f.ownerHandle : rawOwnerHandle
+        let rawOwnerURL = try currentValue(.ownerURL, fallback: f.ownerURL)
+        ownerURL = rawOwnerURL.lowercased().contains("discord") ? f.ownerURL : rawOwnerURL
         footerText = try currentValue(.footerText, fallback: f.footerText)
     }
 }

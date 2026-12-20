@@ -5,6 +5,7 @@ struct SettingsView: View {
     @Environment(\.appLanguage) private var language
     @EnvironmentObject private var licenseManager: LicenseManager
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
+    @AppStorage(AppTheme.darkModeKey) private var darkModeEnabled = true
     @State private var isKeyVisible = false
 
     var body: some View {
@@ -15,6 +16,7 @@ struct SettingsView: View {
             )
             profileCard
             keyTimeCard
+            appearanceCard
             languageCard
             signOutCard
         }
@@ -168,6 +170,28 @@ struct SettingsView: View {
         if hours > 0 { return language.text("vesper.time.hours", hours, minutes, remainingSeconds) }
         if minutes > 0 { return language.text("vesper.time.minutes", minutes, remainingSeconds) }
         return language.text("vesper.time.seconds", remainingSeconds)
+    }
+
+    // MARK: - Appearance
+
+    private var appearanceCard: some View {
+        VesperCard(
+            icon: "moon.stars.fill",
+            title: language.text("vesper.profile.appearance"),
+            subtitle: language.text("vesper.profile.appearance_subtitle")
+        ) {
+            VesperRow(
+                title: language.text("vesper.profile.dark_mode"),
+                subtitle: darkModeEnabled
+                    ? language.text("vesper.profile.dark_mode_subtitle")
+                    : "Light theme"
+            ) {
+                Toggle("", isOn: $darkModeEnabled.animation(.easeInOut(duration: 0.25)))
+                    .labelsHidden()
+                    .toggleStyle(VesperToggleStyle())
+                    .accessibilityLabel(language.text("vesper.profile.dark_mode"))
+            }
+        }
     }
 
     // MARK: - Language

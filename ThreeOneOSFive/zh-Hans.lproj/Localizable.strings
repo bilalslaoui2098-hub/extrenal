@@ -553,3 +553,7 @@
 "settings.more_detail" = "颜色、语言和支持";
 "settings.rainbow" = "彩虹 RGB";
 "settings.rainbow_active" = "彩虹颜色已启用";
+"vesper.profile.appearance" = "外观";
+"vesper.profile.appearance_subtitle" = "主题和颜色";
+"vesper.profile.dark_mode" = "深色模式";
+"vesper.profile.dark_mode_subtitle" = "深色界面";

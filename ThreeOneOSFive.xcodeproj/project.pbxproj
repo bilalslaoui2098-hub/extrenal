@@ -182,6 +182,7 @@
 	3105A123 /* es */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = es; path = es.lproj/Localizable.strings; sourceTree = "<group>"; };
 		3105A124 /* pt-BR */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "pt-BR"; path = "pt-BR.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		3105B123 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
+		3105C130 /* ru */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ru; path = ru.lproj/Localizable.strings; sourceTree = "<group>"; };
 
 
 		3105R100 /* ACTIVADA.m4a */ = {isa = PBXFileReference; lastKnownFileType = audio.m4a; path = "ThreeOneOSFive/Resources/ACTIVADA.m4a"; sourceTree = "<group>"; };
@@ -393,6 +394,7 @@
 				es,
 				"pt-BR",
 				"zh-Hans",
+				ru,
 				Base,
 			);
 			mainGroup = 3105A400;
@@ -505,6 +507,7 @@
 				3105A123 /* es */,
 				3105A124 /* pt-BR */,
 				3105B123 /* zh-Hans */,
+				3105C130 /* ru */,
 			);
 			name = Localizable.strings;
 			sourceTree = "<group>";

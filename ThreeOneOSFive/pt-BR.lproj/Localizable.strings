@@ -38,3 +38,7 @@
 "settings.more_detail" = "Cor, idioma e suporte";
 "settings.rainbow" = "RGB arco-íris";
 "settings.rainbow_active" = "Cores arco-íris ativas";
+"vesper.profile.appearance" = "APARÊNCIA";
+"vesper.profile.appearance_subtitle" = "Tema e cores";
+"vesper.profile.dark_mode" = "MODO ESCURO";
+"vesper.profile.dark_mode_subtitle" = "Interface carvão escuro";

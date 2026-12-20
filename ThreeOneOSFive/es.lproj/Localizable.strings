@@ -69,3 +69,7 @@
 "settings.more_detail" = "Color, idioma y soporte";
 "settings.rainbow" = "RGB arcoíris";
 "settings.rainbow_active" = "Los colores arcoíris están activos";
+"vesper.profile.appearance" = "APARIENCIA";
+"vesper.profile.appearance_subtitle" = "Tema y colores";
+"vesper.profile.dark_mode" = "MODO OSCURO";
+"vesper.profile.dark_mode_subtitle" = "Interfaz carbón oscuro";

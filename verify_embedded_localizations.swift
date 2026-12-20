@@ -9,6 +9,7 @@ struct VerifyEmbeddedLocalizations {
             ("pt-BR", "PERFIL"),
             ("vi", "HỒ SƠ"),
             ("zh-Hans", "个人资料"),
+            ("ru", "ПРОФИЛЬ"),
         ]
 
         for (locale, expectedValue) in expected {
@@ -22,6 +23,6 @@ struct VerifyEmbeddedLocalizations {
                 fatalError("Wrong profile-tab translation for \(locale): \(actual)")
             }
         }
-        print("Embedded localization runtime smoke test passed for all 5 languages.")
+        print("Embedded localization runtime smoke test passed for all 6 languages.")
     }
 }

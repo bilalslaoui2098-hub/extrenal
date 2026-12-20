@@ -19,6 +19,8 @@ struct ContentView: View {
     @State private var selectedAppTab = 0
     @State private var tabContentOpacity = 1.0
     @AppStorage("vesper.selectedPatchGame") private var selectedPatchGame = "normal"
+    @AppStorage("vesper.vspEnabled") private var vspEnabled = false
+    @AppStorage(AppTheme.darkModeKey) private var darkModeEnabled = true
     @AppStorage("vesper.selectedBodyWeaponsCategory") private var selectedBodyWeaponsCategory = "body"
     @AppStorage("keepPatchesActiveAfterExit") private var keepPatchesActiveAfterExit = true
     private let fileNames: [String] = []
@@ -61,11 +63,11 @@ struct ContentView: View {
             appTab(title: appLanguage.text("vesper.tab.profile"), tabTitle: appLanguage.text("vesper.tab.profile"), icon: "person.crop.circle") { moreTab }
                 .tag(4)
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(darkModeEnabled ? .dark : .light)
         .tint(AppTheme.accent)
         .toolbarBackground(AppTheme.consoleBackground.opacity(0.96), for: .tabBar)
         .toolbarBackground(.visible, for: .tabBar)
-        .toolbarColorScheme(.dark, for: .tabBar)
+        .toolbarColorScheme(darkModeEnabled ? .dark : .light, for: .tabBar)
         .overlay {
             if patchStore.isRemoteDisabled {
                 RemotePauseView()
@@ -195,6 +197,9 @@ struct ContentView: View {
                     .transition(.move(edge: .top).combined(with: .opacity))
             }
             patchGameSelector
+            if !hasRemoteVSPPatch {
+                vspCard
+            }
             patchOptions(
                 files: selectedPatchGame == "max" ? maxPatchFiles : normalPatchFiles,
                 category: "aim",
@@ -202,6 +207,29 @@ struct ContentView: View {
                 targetTitle: selectedPatchTargetTitle,
                 targetBundleID: selectedPatchBundleID
             )
+        }
+    }
+
+    private var hasRemoteVSPPatch: Bool {
+        patchStore.remoteEntries(category: "aim", bundleID: selectedPatchBundleID).contains { remote in
+            remote.id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "vsp"
+                || remote.name.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "vsp"
+        }
+    }
+
+    /// VSP catalog switch: always available in Aimbot; when the dashboard catalog
+    /// has an uploaded VSP package, that remote entry takes over automatically.
+    private var vspCard: some View {
+        VesperCard(icon: "bolt.shield.fill", title: "VSP", subtitle: "VSP catalog control") {
+            VesperRow(
+                title: "VSP",
+                subtitle: vspEnabled ? "VSP catalog switch is ON" : "VSP catalog switch is OFF"
+            ) {
+                Toggle("", isOn: $vspEnabled.animation(.spring(response: 0.30, dampingFraction: 0.80)))
+                    .labelsHidden()
+                    .toggleStyle(VesperToggleStyle())
+                    .accessibilityLabel("VSP")
+            }
         }
     }
 
@@ -262,36 +290,41 @@ struct ContentView: View {
     }
 
     private var patchGameSelector: some View {
-        HStack(spacing: 8) {
-            patchGameButton(title: "FREE FIRE", subtitle: "NORMAL", game: "normal")
-            patchGameButton(title: "FREE FIRE MAX", subtitle: "MAX", game: "max")
+        VesperCard(
+            icon: "gamecontroller.fill",
+            title: "TARGET GAME",
+            subtitle: selectedPatchGame == "max" ? "Free Fire MAX selected" : "Free Fire Normal selected"
+        ) {
+            HStack(spacing: 12) {
+                Text("FF NORMAL")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(selectedPatchGame == "normal" ? AppTheme.paper : AppTheme.muted)
+                    .onTapGesture { selectPatchGame("normal") }
+                Spacer(minLength: 6)
+                Toggle("", isOn: Binding(
+                    get: { selectedPatchGame == "max" },
+                    set: { isMax in selectPatchGame(isMax ? "max" : "normal") }
+                ))
+                .labelsHidden()
+                .toggleStyle(VesperToggleStyle())
+                .accessibilityLabel("Free Fire MAX")
+                Spacer(minLength: 6)
+                Text("FF MAX")
+                    .font(.system(size: 12, weight: .black, design: .rounded))
+                    .tracking(0.6)
+                    .foregroundStyle(selectedPatchGame == "max" ? AppTheme.paper : AppTheme.muted)
+                    .onTapGesture { selectPatchGame("max") }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
         }
-        .padding(6)
-        .background(AppTheme.referenceCard, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.24), lineWidth: 1))
     }
 
-    private func patchGameButton(title: String, subtitle: String, game: String) -> some View {
-        let isSelected = selectedPatchGame == game
-        return Button {
+    private func selectPatchGame(_ game: String) {
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
             selectedPatchGame = game
-        } label: {
-            VStack(spacing: 4) {
-                Text(title)
-                    .font(.system(size: 11, weight: .black, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text(subtitle)
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
-                    .tracking(1)
-            }
-            .foregroundStyle(isSelected ? AppTheme.paper : AppTheme.paper.opacity(0.58))
-            .frame(maxWidth: .infinity, minHeight: 48)
-            .background(isSelected ? AppTheme.accent.opacity(0.20) : Color.clear, in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).stroke(isSelected ? AppTheme.accent.opacity(0.78) : Color.clear, lineWidth: 1))
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private var moreTab: some View {

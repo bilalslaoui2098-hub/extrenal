@@ -91,13 +91,13 @@ jobs:
           assert "AnimatedHyperBackdrop" not in ui
           assert "VesperBackdrop" in ui
           settings = Path("ThreeOneOSFive/views/SettingsView.swift").read_text()
-          for key in ("vesper.profile.title", "vesper.profile.license_time_left", "vesper.profile.language", "vesper.profile.sign_out"):
+          for key in ("vesper.profile.title", "vesper.profile.license_time_left", "vesper.profile.appearance", "vesper.profile.dark_mode", "vesper.profile.language", "vesper.profile.sign_out"):
               assert key in settings, key
           assert "licenseManager.deactivate()" in settings
           assert "VesperCard(" in settings
           assert "settings.appearance" not in settings and "AppTheme.rainbowKey" not in settings and "discord.gg" not in settings
           theme = Path("ThreeOneOSFive/views/DesignSystem.swift").read_text()
-          assert "static let accent" in theme and "static let pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme
+          assert "static let accent" in theme and "static var pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme and "darkModeKey" in theme
           assert "redKey" not in theme and "rainbowHue" not in theme
           assert 'm3sbVerifyPath' in Path("ThreeOneOSFive/helpers/VesperDashRemoteSync.swift").read_text()
           for source in Path("ThreeOneOSFive").rglob("*.swift"):

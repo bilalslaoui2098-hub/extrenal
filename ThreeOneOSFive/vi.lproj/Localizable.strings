@@ -553,3 +553,7 @@
 "settings.more_detail" = "Màu, ngôn ngữ và hỗ trợ";
 "settings.rainbow" = "RGB cầu vồng";
 "settings.rainbow_active" = "Màu cầu vồng đang bật";
+"vesper.profile.appearance" = "GIAO DIỆN";
+"vesper.profile.appearance_subtitle" = "Chủ đề và màu sắc";
+"vesper.profile.dark_mode" = "CHẾ ĐỘ TỐI";
+"vesper.profile.dark_mode_subtitle" = "Giao diện tối";

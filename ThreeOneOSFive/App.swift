@@ -9,6 +9,7 @@ struct ThreeOneOSFiveApp: App {
     @StateObject private var fileOperationCoordinator = FileOperationCoordinator();
     @AppStorage(AppLanguage.storageKey) private var languageCode = AppLanguage.english.rawValue
     @AppStorage("vesperWelcomeShownOnce") private var hasShownWelcome = false
+    @AppStorage(AppTheme.darkModeKey) private var darkModeEnabled = true
     @State private var showWelcome = false
     @State private var updateRequired = false
     @State private var releaseDownloadURL: URL?
@@ -81,7 +82,7 @@ struct ThreeOneOSFiveApp: App {
             .onOpenURL { url in
                 patchDraftCoordinator.presentImport(url)
             }
-            .preferredColorScheme(.dark)
+            .preferredColorScheme(darkModeEnabled ? .dark : .light)
             }
         }
     }
@@ -314,7 +315,6 @@ private struct WelcomeView: View {
             .overlay(RoundedRectangle(cornerRadius: 28, style: .continuous).stroke(AppTheme.secondaryAccent.opacity(0.42), lineWidth: 1))
             .padding(24)
         }
-        .preferredColorScheme(.dark)
         .accessibilityIdentifier("vesper-welcome-screen")
     }
 }

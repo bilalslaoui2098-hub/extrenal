@@ -1,21 +1,29 @@
 import SwiftUI
 
-/// VESPER design system: dark charcoal overlay panels with warm amber controls.
+/// VESPER design system: charcoal overlay panels with warm amber controls.
+/// Supports a persisted dark mode (default ON) and a light fallback.
 enum AppTheme {
+    static let darkModeKey = "vesper.darkMode"
+    static var isDark: Bool {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: darkModeKey) == nil { return true }
+        return defaults.bool(forKey: darkModeKey)
+    }
+
     static let accent = Color(red: 0.80, green: 0.52, blue: 0.26)
-    static let secondaryAccent = Color(red: 0.93, green: 0.66, blue: 0.38)
     static let accentDeep = Color(red: 0.55, green: 0.33, blue: 0.14)
-    static let pageBackground = Color(red: 0.035, green: 0.035, blue: 0.043)
-    static let consoleBackground = Color(red: 0.055, green: 0.055, blue: 0.066)
-    static let referenceCard = Color(red: 0.086, green: 0.086, blue: 0.100)
-    static let cardElevated = Color(red: 0.125, green: 0.125, blue: 0.143)
-    static let rowBackground = Color(red: 0.065, green: 0.065, blue: 0.076)
-    static let toggleOff = Color(red: 0.19, green: 0.19, blue: 0.215)
-    static let border = Color.white.opacity(0.08)
-    static let borderStrong = Color.white.opacity(0.16)
-    static let muted = Color.white.opacity(0.52)
-    static let paper = Color(red: 0.965, green: 0.965, blue: 0.975)
     static let ink = Color(red: 0.05, green: 0.045, blue: 0.04)
+    static var secondaryAccent: Color { isDark ? Color(red: 0.93, green: 0.66, blue: 0.38) : Color(red: 0.68, green: 0.40, blue: 0.14) }
+    static var pageBackground: Color { isDark ? Color(red: 0.035, green: 0.035, blue: 0.043) : Color(red: 0.957, green: 0.947, blue: 0.929) }
+    static var consoleBackground: Color { isDark ? Color(red: 0.055, green: 0.055, blue: 0.066) : Color(red: 0.985, green: 0.977, blue: 0.962) }
+    static var referenceCard: Color { isDark ? Color(red: 0.086, green: 0.086, blue: 0.100) : Color(red: 1.0, green: 0.996, blue: 0.986) }
+    static var cardElevated: Color { isDark ? Color(red: 0.125, green: 0.125, blue: 0.143) : Color(red: 0.943, green: 0.925, blue: 0.896) }
+    static var rowBackground: Color { isDark ? Color(red: 0.065, green: 0.065, blue: 0.076) : Color(red: 0.955, green: 0.940, blue: 0.915) }
+    static var toggleOff: Color { isDark ? Color(red: 0.19, green: 0.19, blue: 0.215) : Color(red: 0.80, green: 0.775, blue: 0.735) }
+    static var border: Color { isDark ? Color.white.opacity(0.08) : Color.black.opacity(0.09) }
+    static var borderStrong: Color { isDark ? Color.white.opacity(0.16) : Color.black.opacity(0.18) }
+    static var muted: Color { isDark ? Color.white.opacity(0.52) : Color.black.opacity(0.55) }
+    static var paper: Color { isDark ? Color(red: 0.965, green: 0.965, blue: 0.975) : Color(red: 0.09, green: 0.075, blue: 0.06) }
     static let danger = Color(red: 0.86, green: 0.36, blue: 0.33)
     static let success = Color(red: 0.45, green: 0.84, blue: 0.56)
     static let pageInset: CGFloat = 16
@@ -36,7 +44,7 @@ struct VesperBackdrop: View {
             AppTheme.pageBackground
             LinearGradient(
                 colors: [
-                    Color(red: 0.12, green: 0.075, blue: 0.035).opacity(0.55),
+                    (AppTheme.isDark ? Color(red: 0.12, green: 0.075, blue: 0.035) : Color(red: 0.90, green: 0.72, blue: 0.50)).opacity(AppTheme.isDark ? 0.55 : 0.42),
                     AppTheme.pageBackground.opacity(0.2),
                     AppTheme.pageBackground
                 ],
@@ -44,7 +52,7 @@ struct VesperBackdrop: View {
                 endPoint: .bottomLeading
             )
             RadialGradient(
-                colors: [AppTheme.accent.opacity(0.10), .clear],
+                colors: [AppTheme.accent.opacity(AppTheme.isDark ? 0.10 : 0.14), .clear],
                 center: .topTrailing,
                 startRadius: 10,
                 endRadius: 300

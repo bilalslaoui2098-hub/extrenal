@@ -203,12 +203,12 @@ def default_settings(tenant="vesper"):
         "app_name": "VESPER",
         "developer_name": "Yagami",
         "developer_subtitle": "VESPER Developer",
-        "channel_name": "VESPER Discord Server",
-        "channel_handle": "Discord",
-        "channel_url": "https://discord.gg/VqkjH4pJv",
-        "owner_name": "VESPER Owner",
-        "owner_handle": "@Rybkx",
-        "owner_url": "https://discord.gg/VqkjH4pJv",
+        "channel_name": "VESPER Telegram Channel",
+        "channel_handle": "@YAGAMIxIOS",
+        "channel_url": "https://t.me/YAGAMIxIOS",
+        "owner_name": "YAGAMIxIOS",
+        "owner_handle": "@YAGAMIxIOS",
+        "owner_url": "https://t.me/YAGAMIxIOS",
         "footer_text": "VESPER • READY"
     }
 
