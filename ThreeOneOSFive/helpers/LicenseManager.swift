@@ -250,7 +250,9 @@ final class LicenseManager: ObservableObject {
                       let providerResult = try? JSONSerialization.jsonObject(with: providerData) as? [String: Any] else {
                     DispatchQueue.main.async { self.finishVerification(.failure(.message("M3SB provider rejected or did not answer the request")), key: key, silent: silent, verificationID: verificationID) }; return
                 }
-                var bridge = body; bridge["ticket"] = ticket; bridge["provider_result"] = providerResult
+                var bridge: [String: Any] = body
+                bridge["ticket"] = ticket
+                bridge["provider_result"] = providerResult
                 guard let bridgeData = try? JSONSerialization.data(withJSONObject: bridge, options: [.sortedKeys, .withoutEscapingSlashes]),
                       let bridgeURL = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
                     DispatchQueue.main.async { self.finishVerification(.failure(.message("Activation bridge is unavailable")), key: key, silent: silent, verificationID: verificationID) }; return
