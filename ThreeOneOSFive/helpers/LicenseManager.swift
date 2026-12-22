@@ -210,29 +210,58 @@ final class LicenseManager: ObservableObject {
     private func verify(key: String, silent: Bool, verificationID: UUID) {
         let deviceID = deviceIdentifier()
         let body: [String: String] = [
-            "key": key,
-            "device_id": deviceID,
+            "key": key, "device_id": deviceID,
             "dylibs": String(injectedDylibCount()),
             "device_name": UIDevice.current.name,
             "system_info": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
             "os_info": UIDevice.current.systemVersion
         ]
         guard let bodyData = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes]),
-              let url = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
-            finishVerification(.failure(.message("ULTRA EGO VSP session service is not configured")), key: key, silent: silent, verificationID: verificationID)
-            return
+              let url = URL(string: VesperStringVault.vesperDashClientSessionURL + "/sign") else {
+            finishVerification(.failure(.message("Activation signing service is not configured")), key: key, silent: silent, verificationID: verificationID); return
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.httpBody = bodyData
-        request.timeoutInterval = 15
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        var request = URLRequest(url: url); request.httpMethod = "POST"; request.httpBody = bodyData
+        request.timeoutInterval = 15; request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         URLSession.shared.dataTask(with: request) { [weak self] data, response, error in
-            let result = Self.parseResponse(data: data, response: response, error: error)
-            DispatchQueue.main.async {
-                guard let self, self.activeVerificationID == verificationID else { return }
-                self.finishVerification(result, key: key, silent: silent, verificationID: verificationID)
+            guard let self, self.activeVerificationID == verificationID else { return }
+            guard error == nil, let data, let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let signed = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let ticket = signed["ticket"] as? String, let providerURL = signed["provider_url"] as? String,
+                  let providerBody = signed["provider_body"] as? [String: Any],
+                  let timestamp = signed["timestamp"] as? String, let nonce = signed["nonce"] as? String,
+                  let bodyHash = signed["body_sha256"] as? String, let signature = signed["signature"] as? String,
+                  let provider = URL(string: providerURL), provider.scheme == "https",
+                  let providerData = try? JSONSerialization.data(withJSONObject: providerBody, options: [.sortedKeys, .withoutEscapingSlashes]) else {
+                DispatchQueue.main.async { self.finishVerification(.failure(.message("Could not obtain a temporary activation signature")), key: key, silent: silent, verificationID: verificationID) }; return
             }
+            guard let packageToken = Bundle.main.object(forInfoDictionaryKey: "M3SBPackageToken") as? String, !packageToken.isEmpty else {
+                DispatchQueue.main.async { self.finishVerification(.failure(.message("M3SB package token is not configured in this build")), key: key, silent: silent, verificationID: verificationID) }; return
+            }
+            var providerRequest = URLRequest(url: provider); providerRequest.httpMethod = "POST"; providerRequest.httpBody = providerData
+            providerRequest.timeoutInterval = 20; providerRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            providerRequest.setValue("APON/3.0 (iOS)", forHTTPHeaderField: "X-APON-Client")
+            providerRequest.setValue("3", forHTTPHeaderField: "X-M3SB-Signature-Version")
+            providerRequest.setValue(timestamp, forHTTPHeaderField: "X-M3SB-Timestamp")
+            providerRequest.setValue(nonce, forHTTPHeaderField: "X-M3SB-Nonce")
+            providerRequest.setValue(bodyHash, forHTTPHeaderField: "X-M3SB-Body-SHA256")
+            providerRequest.setValue(signature, forHTTPHeaderField: "X-M3SB-Signature")
+            URLSession.shared.dataTask(with: providerRequest) { providerData, providerResponse, providerError in
+                guard let providerData, let _ = providerResponse as? HTTPURLResponse,
+                      let providerResult = try? JSONSerialization.jsonObject(with: providerData) as? [String: Any] else {
+                    DispatchQueue.main.async { self.finishVerification(.failure(.message("M3SB provider rejected or did not answer the request")), key: key, silent: silent, verificationID: verificationID) }; return
+                }
+                var bridge = body; bridge["ticket"] = ticket; bridge["provider_result"] = providerResult
+                guard let bridgeData = try? JSONSerialization.data(withJSONObject: bridge, options: [.sortedKeys, .withoutEscapingSlashes]),
+                      let bridgeURL = URL(string: VesperStringVault.vesperDashClientSessionURL + "/bridge") else {
+                    DispatchQueue.main.async { self.finishVerification(.failure(.message("Activation bridge is unavailable")), key: key, silent: silent, verificationID: verificationID) }; return
+                }
+                var bridgeRequest = URLRequest(url: bridgeURL); bridgeRequest.httpMethod = "POST"; bridgeRequest.httpBody = bridgeData
+                bridgeRequest.timeoutInterval = 15; bridgeRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                URLSession.shared.dataTask(with: bridgeRequest) { sessionData, sessionResponse, sessionError in
+                    let result = Self.parseResponse(data: sessionData, response: sessionResponse, error: sessionError)
+                    DispatchQueue.main.async { self.finishVerification(result, key: key, silent: silent, verificationID: verificationID) }
+                }.resume()
+            }.resume()
         }.resume()
     }
 

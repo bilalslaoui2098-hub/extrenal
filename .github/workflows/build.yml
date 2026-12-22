@@ -102,8 +102,9 @@ jobs:
           assert "static let accent" in theme and "static var pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme and "darkModeKey" in theme
           assert "redKey" not in theme and "rainbowHue" not in theme
           license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
-          assert "provider_result" not in license_src and "M3SB_PACKAGE_TOKEN" not in license_src and "M3SB_HMAC_SECRET" not in license_src
-          assert "vesperDashClientSessionURL + \"/bridge\"" in license_src
+          assert "M3SB_HMAC_SECRET" not in license_src
+          assert 'vesperDashClientSessionURL + "/sign"' in license_src
+          assert 'vesperDashClientSessionURL + "/bridge"' in license_src
           for source in Path("ThreeOneOSFive").rglob("*.swift"):
               assert "SAKK" not in source.read_text(encoding="utf-8"), source
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
@@ -117,6 +118,8 @@ jobs:
           PY
 
       - name: Build unsigned IPA
+        env:
+          M3SB_PACKAGE_TOKEN: ${{ secrets.M3SB_PACKAGE_TOKEN }}
         run: |
           chmod +x build_unsigned.sh build_esign_ready_ipa.sh
           ./build_unsigned.sh
@@ -157,10 +160,11 @@ jobs:
               raise SystemExit("The VESPER app display name or executable name is incorrect.")
           if info.get("UIFileSharingEnabled") or info.get("LSSupportsOpeningDocumentsInPlace"):
               raise SystemExit("App-wide Documents sharing must remain disabled.")
-          forbidden_plist_keys = ("M3SB_PACKAGE_TOKEN", "M3SB_HMAC_SECRET", "M3SB_PACKAGE_TOKEN_OBFUSCATED", "M3SB_HMAC_SECRET_OBFUSCATED")
-          if any(name in info for name in forbidden_plist_keys):
-              raise SystemExit("Provider credentials/configuration must not be embedded in Info.plist.")
-          needles = (b"api.m3sbapi.shop", b"/api/sdk/verify", "/api/sdk/verify".encode("utf-16le"), b"M3SB_PACKAGE_TOKEN", b"M3SB_HMAC_SECRET")
+          if "M3SBPackageToken" not in info or not info["M3SBPackageToken"]:
+              raise SystemExit("M3SB package token missing; configure the GitHub Actions secret M3SB_PACKAGE_TOKEN.")
+          if any(name in info for name in ("M3SB_HMAC_SECRET", "M3SB_HMAC_SECRET_OBFUSCATED")):
+              raise SystemExit("M3SB HMAC secret must never be embedded in the app.")
+          needles = (b"M3SB_HMAC_SECRET",)
           overlap_size = max(map(len, needles)) - 1
           for path in app_dir.rglob("*"):
               if not path.is_file():
@@ -173,9 +177,9 @@ jobs:
                           break
                       data = overlap + chunk
                       if any(needle in data for needle in needles):
-                          raise SystemExit("Provider credentials or direct verification endpoint were found in the app bundle.")
+                          raise SystemExit("HMAC secret identifier was found in the app bundle.")
                       overlap = data[-overlap_size:] if overlap_size > 0 else b""
-          print("Verified: provider credentials and direct verification endpoint are absent from the app bundle; 400 MiB executable padding is configured before the resource footer.")
+          print("Verified: only the package token is embedded; HMAC secret is absent; resource footer and executable padding are configured.")
           PY
           IPA_BYTES="$(wc -c < build/VESPER-Build-49-unsigned.ipa | tr -d ' ')"
           echo "Compressed IPA size: ${IPA_BYTES} bytes"

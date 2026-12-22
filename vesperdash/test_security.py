@@ -67,20 +67,20 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.device_id = "00000000-0000-4000-8000-000000000001"
 
     def _post_bridge(self, payload, server_result=None):
-        """Post to the bridge with an authoritative server-side provider result."""
-        with patch.object(
-            server,
-            "_verify_license_with_m3sb",
-            return_value=server_result or signed_license(self.key, self.device_id),
-        ):
-            return self.client.post("/api/client/session/bridge", json=payload)
+        """Obtain a real short-lived signing ticket then submit signed provider proof."""
+        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"):
+            ticket_response = self.client.post("/api/client/session/sign", json={"key": payload.get("key", self.key), "device_id": payload.get("device_id", self.device_id)})
+        ticket_data = ticket_response.get_json()
+        ticket = ticket_data["ticket"]
+        result = server_result or signed_license(payload.get("key", self.key), payload.get("device_id", self.device_id))
+        merged = dict(payload); merged.update(key=payload.get("key", self.key), device_id=payload.get("device_id", self.device_id), ticket=ticket, provider_result=result)
+        return self.client.post("/api/client/session/bridge", json=merged)
 
     def _activate(self, key=None, device_id=None, valid=True):
         key = key or self.key
         device_id = device_id or self.device_id
         result = signed_license(key, device_id, valid=valid)
-        with patch.object(server, "_verify_license_with_m3sb", return_value=result):
-            return self.client.post("/api/client/session", json={"key": key, "device_id": device_id})
+        return self._post_bridge({"key": key, "device_id": device_id}, server_result=result)
 
     def test_db_uses_wal_and_busy_timeout(self):
         conn = server.db()
@@ -99,40 +99,31 @@ class ClientSessionSecurityTests(unittest.TestCase):
         manifest = self.client.get("/api/patches", headers={"Authorization": f"Bearer {token}"})
         self.assertEqual(manifest.status_code, 200)
 
-    def test_bridge_rejects_client_proof_when_server_verification_is_unavailable(self):
-        client_proof = signed_license(self.key, self.device_id)
-        with patch.object(
-            server, "_verify_license_with_m3sb", side_effect=server.LicenseProviderHTTPError(403)
-        ):
-            response = self.client.post(
-                "/api/client/session/bridge",
-                json={"key": self.key, "device_id": self.device_id, "provider_result": client_proof},
-            )
-        self.assertEqual(response.status_code, 503)
-        self.assertEqual(response.get_json()["status"], "provider_unavailable")
-        self.assertNotIn("client_session", response.get_json())
-
-    def test_bridge_prefers_server_side_verification_over_client_proof(self):
-        forged = signed_license(self.key, self.device_id)
-        live_result = signed_license(self.key, self.device_id, valid=False, status="invalid")
-        with patch.object(server, "_verify_license_with_m3sb", return_value=live_result):
-            response = self.client.post(
-                "/api/client/session/bridge",
-                json={"key": self.key, "device_id": self.device_id, "provider_result": forged},
-            )
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.get_json()["status"], "invalid")
-        self.assertNotIn("client_session", response.get_json())
-
-    def test_bridge_issues_session_from_server_side_verification(self):
-        live_result = signed_license(self.key, self.device_id)
-        with patch.object(server, "_verify_license_with_m3sb", return_value=live_result):
-            response = self.client.post(
-                "/api/client/session/bridge",
-                json={"key": self.key, "device_id": self.device_id},
-            )
+    def test_bridge_uses_signed_provider_proof_without_server_provider_call(self):
+        proof = signed_license(self.key, self.device_id)
+        with patch.object(server, "_verify_license_with_m3sb", side_effect=AssertionError("VPS must not call provider")):
+            response = self._post_bridge({"key": self.key, "device_id": self.device_id}, server_result=proof)
         self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.get_json()["client_session"])
+
+    def test_bridge_rejects_replayed_provider_proof(self):
+        proof = signed_license(self.key, self.device_id)
+        first = self._post_bridge({"key": self.key, "device_id": self.device_id}, server_result=proof)
+        self.assertEqual(first.status_code, 200)
+        second = self._post_bridge({"key": self.key, "device_id": self.device_id}, server_result=proof)
+        self.assertEqual(second.status_code, 403)
+        self.assertEqual(second.get_json()["status"], "proof_replayed")
+
+    def test_signing_endpoint_rate_limits_and_returns_no_secret(self):
+        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"), patch.object(server, "ACTIVATION_RATE_LIMITS", {"ip": 1, "license": 1, "device": 1}):
+            first = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id})
+            second = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id})
+        self.assertEqual(first.status_code, 200)
+        self.assertNotIn("secret", json.dumps(first.get_json()).lower())
+        self.assertEqual(second.status_code, 429)
+
+    def test_bridge_rejects_missing_ticket_even_with_signed_proof(self):
+        response = self.client.post("/api/client/session/bridge", json={"key": self.key, "device_id": self.device_id, "provider_result": signed_license(self.key, self.device_id)})
+        self.assertEqual(response.status_code, 400)
 
     def test_bridge_migrates_legacy_client_sessions_table_in_place(self):
         legacy_db = TEST_ROOT / "legacy-client-sessions.sqlite3"
@@ -216,10 +207,10 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
     def test_bridge_is_disabled_without_server_hmac_secret(self):
         provider_result = signed_license(self.key, self.device_id)
+        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"):
+            ticket = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id}).get_json()["ticket"]
         with patch.object(server, "M3SB_HMAC_SECRET", ""):
-            response = self._post_bridge(
-                {"key": self.key, "device_id": self.device_id, "provider_result": provider_result}
-            )
+            response = self.client.post("/api/client/session/bridge", json={"key": self.key, "device_id": self.device_id, "ticket": ticket, "provider_result": provider_result})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("client_session", response.get_json())
 
@@ -250,35 +241,9 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.assertFalse(response.get_json()["valid"])
         self.assertNotIn("client_session", response.get_json())
 
-    def test_provider_http_403_invalid_license_is_returned_as_license_rejection(self):
-        provider_body = json.dumps({"valid": False, "status": "invalid", "message": "license is invalid"}).encode()
-        provider_error = urllib.error.HTTPError(
-            "https://license.invalid/api/sdk/verify", 403, "Forbidden", {}, io.BytesIO(provider_body)
-        )
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(
-            server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"
-        ), patch.object(server.urllib.request, "urlopen", side_effect=provider_error):
-            response = self.client.post(
-                "/api/client/session", json={"key": self.key, "device_id": self.device_id}
-            )
-        self.assertEqual(response.status_code, 403)
-        self.assertEqual(response.get_json()["status"], "invalid")
-        self.assertEqual(response.get_json()["message"], "license is invalid")
-
-    def test_provider_http_403_authorization_error_is_not_reported_as_outage(self):
-        provider_body = json.dumps({"status": "forbidden", "message": "request rejected"}).encode()
-        provider_error = urllib.error.HTTPError(
-            "https://license.invalid/api/sdk/verify", 403, "Forbidden", {}, io.BytesIO(provider_body)
-        )
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(
-            server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"
-        ), patch.object(server.urllib.request, "urlopen", side_effect=provider_error):
-            response = self.client.post(
-                "/api/client/session", json={"key": self.key, "device_id": self.device_id}
-            )
-        self.assertEqual(response.status_code, 502)
-        self.assertEqual(response.get_json()["status"], "provider_rejected")
-        self.assertIn("HTTP 403", response.get_json()["message"])
+    def test_legacy_server_verification_route_is_not_exposed(self):
+        response = self.client.post("/api/client/session", json={"key": self.key, "device_id": self.device_id})
+        self.assertEqual(response.status_code, 404)
 
     def test_provider_nonce_matches_legacy_uppercase_uuid_hex(self):
         captured = {}
@@ -299,10 +264,7 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
     def test_mismatched_signed_license_identity_is_rejected(self):
         result = signed_license(self.key, "another-device")
-        with patch.object(server, "_verify_license_with_m3sb", return_value=result):
-            response = self.client.post(
-                "/api/client/session", json={"key": self.key, "device_id": self.device_id}
-            )
+        response = self._post_bridge({"key": self.key, "device_id": self.device_id}, server_result=result)
         self.assertEqual(response.status_code, 502)
         self.assertNotIn("client_session", response.get_json())
 

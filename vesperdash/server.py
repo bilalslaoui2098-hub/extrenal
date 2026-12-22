@@ -122,6 +122,17 @@ def _initialize_database(conn):
     conn.execute("CREATE INDEX idx_patches_owner_order ON patches(owner, catalog_mode, category, game, sort_order, name)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions(expires_at)")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_client_sessions_expires ON client_sessions(expires_at)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS activation_tickets (
+        ticket_hash TEXT PRIMARY KEY, license_hash TEXT NOT NULL, device_hash TEXT NOT NULL,
+        request_hash TEXT NOT NULL, request_timestamp INTEGER NOT NULL, request_nonce TEXT NOT NULL,
+        expires_at INTEGER NOT NULL, consumed_at INTEGER
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_activation_tickets_expiry ON activation_tickets(expires_at)")
+    conn.execute("CREATE TABLE IF NOT EXISTS activation_proofs (signature_hash TEXT PRIMARY KEY, consumed_at INTEGER NOT NULL)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS activation_rate_limits (
+        bucket TEXT NOT NULL, subject_hash TEXT NOT NULL, window_start INTEGER NOT NULL, hits INTEGER NOT NULL,
+        PRIMARY KEY(bucket, subject_hash, window_start)
+    )""")
     conn.commit()
 
 
@@ -639,37 +650,80 @@ def _verify_license_with_m3sb(key, device_id, body):
     return result
 
 
-@app.post("/api/client/session")
-def create_client_session():
+ACTIVATION_TICKET_TTL = 90
+ACTIVATION_RATE_WINDOW = 60
+ACTIVATION_RATE_LIMITS = {"ip": 30, "license": 8, "device": 8}
+
+
+def _activation_payload(key, device_id, body):
+    if not M3SB_PACKAGE_TOKEN or not M3SB_HMAC_SECRET:
+        raise RuntimeError("license service is not configured")
+    return {
+        "token": M3SB_PACKAGE_TOKEN, "key": key, "device_id": device_id,
+        "dylibs": str(max(0, min(int(body.get("dylibs", 0)), 128))),
+        "udid": hashlib.sha256(device_id.encode()).hexdigest(),
+        "device_hash": hashlib.sha256(device_id.encode()).hexdigest(),
+        "device_name": str(body.get("device_name", "iOS device"))[:100],
+        "system_info": str(body.get("system_info", "iOS"))[:100],
+        "os_info": str(body.get("os_info", ""))[:50],
+    }
+
+
+def _consume_rate_limit(conn, subjects, now):
+    window = now // ACTIVATION_RATE_WINDOW
+    conn.execute("DELETE FROM activation_rate_limits WHERE window_start < ?", (window - 1,))
+    for bucket, digest in subjects:
+        limit = ACTIVATION_RATE_LIMITS[bucket]
+        row = conn.execute("SELECT hits FROM activation_rate_limits WHERE bucket=? AND subject_hash=? AND window_start=?", (bucket, digest, window)).fetchone()
+        if row and row["hits"] >= limit:
+            return False
+    for bucket, digest in subjects:
+        conn.execute("INSERT INTO activation_rate_limits(bucket,subject_hash,window_start,hits) VALUES(?,?,?,1) ON CONFLICT(bucket,subject_hash,window_start) DO UPDATE SET hits=hits+1", (bucket, digest, window))
+    return True
+
+
+@app.post("/api/client/session/sign")
+def sign_activation_request():
+    if not M3SB_PACKAGE_TOKEN or not M3SB_HMAC_SECRET or not M3SB_API_BASE_URL.startswith("https://"):
+        return jsonify(valid=False, message="license signing is not configured"), 503
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
         return jsonify(valid=False, message="invalid request"), 400
-    key = str(body.get("key", "")).strip()
-    device_id = str(body.get("device_id", "")).strip()
+    key, device_id = str(body.get("key", "")).strip(), str(body.get("device_id", "")).strip()
     if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128:
         return jsonify(valid=False, message="key or device identifier is invalid"), 400
     try:
-        result = _verify_license_with_m3sb(key, device_id, body)
-    except LicenseProviderHTTPError as exc:
-        return jsonify(
-            valid=False,
-            status="provider_rejected",
-            message=f"license provider rejected request (HTTP {exc.status_code})",
-        ), 502
-    except (urllib.error.URLError, TimeoutError, OSError, ValueError, RuntimeError, json.JSONDecodeError):
-        return jsonify(valid=False, message="license service is temporarily unavailable"), 502
-    if result.get("valid") is not True:
-        return jsonify(
-            valid=False,
-            status=str(result.get("status", "invalid"))[:80],
-            expires_at=result.get("expires_at"),
-            message=str(result.get("message", "license is not active"))[:180],
-        ), 403
-
-    device_hash = hashlib.sha256(device_id.encode()).hexdigest()
-    if not _m3sb_response_is_trusted(result, key, device_hash):
-        return jsonify(valid=False, message="license response could not be verified"), 502
-    return _issue_client_session(result, key, device_id)
+        payload = _activation_payload(key, device_id, body)
+    except (TypeError, ValueError):
+        return jsonify(valid=False, message="invalid device metadata"), 400
+    encoded = json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
+    now = int(time.time())
+    timestamp, nonce = str(now), uuid.uuid4().hex.upper()
+    body_hash = hashlib.sha256(encoded).hexdigest()
+    canonical = "\n".join(("M3SB-API-SIGNATURE-V3", "POST", "/api/sdk/verify", timestamp, nonce, body_hash, M3SB_PACKAGE_TOKEN, key, device_id))
+    signature = hmac.new(M3SB_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    ticket = secrets.token_urlsafe(32)
+    ticket_hash = hashlib.sha256(ticket.encode()).hexdigest()
+    license_hash, device_hash = hashlib.sha256(key.encode()).hexdigest(), hashlib.sha256(device_id.encode()).hexdigest()
+    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown").split(",", 1)[0].strip()
+    subjects = [("ip", hashlib.sha256(ip.encode()).hexdigest()), ("license", license_hash), ("device", device_hash)]
+    conn = db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if not _consume_rate_limit(conn, subjects, now):
+            conn.rollback()
+            return jsonify(valid=False, status="rate_limited", message="Too many activation attempts; retry shortly"), 429
+        conn.execute("DELETE FROM activation_tickets WHERE expires_at < ? OR consumed_at IS NOT NULL", (now,))
+        conn.execute("DELETE FROM activation_proofs WHERE consumed_at < ?", (now - 600,))
+        conn.execute("INSERT INTO activation_tickets(ticket_hash,license_hash,device_hash,request_hash,request_timestamp,request_nonce,expires_at) VALUES(?,?,?,?,?,?,?)", (ticket_hash, license_hash, device_hash, body_hash, now, nonce, now + ACTIVATION_TICKET_TTL))
+        conn.commit()
+    finally:
+        conn.close()
+    response = jsonify(ticket=ticket, ticket_expires_at=now + ACTIVATION_TICKET_TTL,
+        provider_url=M3SB_API_BASE_URL + "/api/sdk/verify", provider_body=payload,
+        timestamp=timestamp, nonce=nonce, body_sha256=body_hash, signature=signature)
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 
 def _issue_client_session(result, key, device_id):
@@ -732,36 +786,40 @@ def verify_license_and_issue_client_session():
     if request.content_length is not None and request.content_length > 65536:
         return jsonify(valid=False, message="provider response is too large"), 413
     body = request.get_json(silent=True)
-    if not isinstance(body, dict):
+    if not isinstance(body, dict) or not isinstance(body.get("provider_result"), dict):
         return jsonify(valid=False, message="invalid request"), 400
-    key = str(body.get("key", "")).strip()
-    device_id = str(body.get("device_id", "")).strip()
-    if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128:
-        return jsonify(valid=False, message="key or device identifier is invalid"), 400
+    key, device_id, ticket = str(body.get("key", "")).strip(), str(body.get("device_id", "")).strip(), str(body.get("ticket", ""))
+    if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128 or not 32 <= len(ticket) <= 128:
+        return jsonify(valid=False, message="key, device or ticket is invalid"), 400
+    result = body["provider_result"]
     device_hash = hashlib.sha256(device_id.encode()).hexdigest()
-
-    # Only a server-originated provider result may authorize a client session.
-    # Ignore provider_result even when sent by older app versions: client data
-    # is not an authorization source.
-    try:
-        server_result = _verify_license_with_m3sb(key, device_id, body)
-    except (LicenseProviderHTTPError, urllib.error.URLError, TimeoutError, OSError, ValueError, RuntimeError, json.JSONDecodeError):
-        return jsonify(
-            valid=False,
-            status="provider_unavailable",
-            message="License verification is temporarily unavailable. Please retry shortly.",
-        ), 503
-
-    if server_result.get("valid") is not True:
-        return jsonify(
-            valid=False,
-            status=str(server_result.get("status", "invalid"))[:80],
-            message=str(server_result.get("message", "license is not active"))[:180],
-        ), 403
-    trust_error = _m3sb_response_trust_error(server_result, key, device_hash)
+    trust_error = _m3sb_response_trust_error(result, key, device_hash)
     if trust_error:
         return jsonify(valid=False, status=trust_error, message="license response could not be verified"), 502
-    return _issue_client_session(server_result, key, device_id)
+    now = int(time.time())
+    digest = hashlib.sha256(ticket.encode()).hexdigest()
+    conn = db()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT * FROM activation_tickets WHERE ticket_hash=?", (digest,)).fetchone()
+        if not row or row["consumed_at"] is not None or int(row["expires_at"]) < now:
+            conn.rollback()
+            return jsonify(valid=False, status="ticket_invalid", message="activation ticket expired or already used"), 403
+        if row["license_hash"] != hashlib.sha256(key.encode()).hexdigest() or row["device_hash"] != device_hash:
+            conn.rollback()
+            return jsonify(valid=False, status="ticket_identity_mismatch", message="activation ticket does not match this device"), 403
+        proof_hash = hashlib.sha256(str(result.get("sig_v2", "")).encode()).hexdigest()
+        if conn.execute("SELECT 1 FROM activation_proofs WHERE signature_hash=?", (proof_hash,)).fetchone():
+            conn.rollback()
+            return jsonify(valid=False, status="proof_replayed", message="provider proof has already been used"), 403
+        conn.execute("INSERT INTO activation_proofs(signature_hash,consumed_at) VALUES(?,?)", (proof_hash, now))
+        conn.execute("UPDATE activation_tickets SET consumed_at=? WHERE ticket_hash=? AND consumed_at IS NULL", (now, digest))
+        conn.commit()
+    finally:
+        conn.close()
+    if result.get("valid") is not True:
+        return jsonify(valid=False, status=str(result.get("status", "invalid"))[:80], message=str(result.get("message", "license is not active"))[:180]), 403
+    return _issue_client_session(result, key, device_id)
 
 
 @app.post("/api/client/session/logout")

@@ -25,6 +25,20 @@ xcodebuild \
 
 APP="$ARCHIVE/Products/Applications/VESPER.app"
 test -d "$APP"
+python3 - "$APP/Info.plist" <<'PYTOKEN'
+import os, plistlib, sys
+from pathlib import Path
+value = os.environ.get("M3SB_PACKAGE_TOKEN", "")
+if not value:
+    raise SystemExit("M3SB_PACKAGE_TOKEN is required to build an activatable IPA.")
+path = Path(sys.argv[1])
+with path.open("rb") as stream:
+    info = plistlib.load(stream)
+info["M3SBPackageToken"] = value
+with path.open("wb") as stream:
+    plistlib.dump(info, stream, sort_keys=False)
+PYTOKEN
+
 # Remote patches must never be embedded in the signed app. Remove packages
 # from every possible Xcode resource layout, not only from the app root.
 find "$APP" -type f -name '*.3105' -print -delete
