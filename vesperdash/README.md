@@ -44,7 +44,7 @@ After a successful workflow, download `VESPER-Build-49-unsigned.ipa` and sign it
 ## API routes
 
 - `GET /health` — service health.
-- `POST /api/client/session` — server-side M3SB verification (retained as a server API path).
+- `POST /api/client/session` — retired; server-to-provider verification is intentionally not exposed because VPS egress is rejected.
 - `POST /api/client/session/sign` — rate-limited, short-lived M3SB request signing ticket.
 - `POST /api/client/session/bridge` — verify the provider-signed result, consume ticket/proof once and issue a client session.
 - `POST /api/client/session/logout` — revoke the authenticated client session.
