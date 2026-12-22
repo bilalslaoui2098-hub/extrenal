@@ -795,7 +795,7 @@ def verify_license_and_issue_client_session():
     device_hash = hashlib.sha256(device_id.encode()).hexdigest()
     trust_error = _m3sb_response_trust_error(result, key, device_hash)
     if trust_error:
-        return jsonify(valid=False, status=trust_error, message="license response could not be verified"), 502
+        return jsonify(valid=False, status=trust_error, message=f"license response could not be verified ({trust_error})"), 502
     now = int(time.time())
     digest = hashlib.sha256(ticket.encode()).hexdigest()
     conn = db()

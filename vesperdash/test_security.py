@@ -202,7 +202,7 @@ class ClientSessionSecurityTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.get_json()["status"], "signature_mismatch")
-        self.assertEqual(response.get_json()["message"], "license response could not be verified")
+        self.assertEqual(response.get_json()["message"], "license response could not be verified (signature_mismatch)")
         self.assertNotIn("sig_v2", response.get_json())
 
     def test_bridge_is_disabled_without_server_hmac_secret(self):
