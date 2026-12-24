@@ -29,6 +29,7 @@ final class LicenseManager: ObservableObject {
     private var silentCheckWorkItem: DispatchWorkItem?
     private var silentCheckID: UUID?
     private var activeVerificationID: UUID?
+    private var activeContentSessionID: UUID?
 
     init() {
         isActive = string(for: keyAccount) != nil
@@ -138,6 +139,7 @@ final class LicenseManager: ObservableObject {
     func deactivate() {
         cancelPendingSilentCheck()
         activeVerificationID = nil
+        activeContentSessionID = nil
         isBusy = false
         delete(keyAccount)
         delete(clientSessionAccount)
@@ -220,6 +222,7 @@ final class LicenseManager: ObservableObject {
                         silent: silent,
                         verificationID: verificationID
                     )
+                    self.requestVesperDashContentSession(key: key, sdkState: sdkState)
                 case .failure(let error):
                     self.finishVerification(
                         .failure(.message(error.localizedDescription)),
@@ -284,6 +287,88 @@ final class LicenseManager: ObservableObject {
             if !silent {
                 isActive = false
                 message = error
+            }
+        }
+    }
+
+    /// Optional content-only exchange. Failure here never changes M3SB activation state.
+    private func requestVesperDashContentSession(key: String, sdkState: M3SBAPILicenseState) {
+        guard isActive,
+              sdkState.valid,
+              let signature = sdkState.sigV2, !signature.isEmpty,
+              let license = sdkState.license, license == key,
+              let deviceHash = sdkState.deviceHash, deviceHash == M3SBAPIDeviceID.hash,
+              sdkState.ts != nil,
+              let baseURL = URL(string: VesperStringVault.vesperDashClientSessionURL) else { return }
+
+        let requestID = UUID()
+        activeContentSessionID = requestID
+        let deviceID = M3SBAPIDeviceID.current
+        let signURL = baseURL.appendingPathComponent("sign")
+        let bridgeURL = baseURL.appendingPathComponent("bridge")
+        let providerResult: [String: Any] = [
+            "valid": sdkState.valid,
+            "status": (sdkState.status as Any?) ?? NSNull(),
+            "license": license,
+            "device_hash": deviceHash,
+            "expires_at": (sdkState.expiresAt as Any?) ?? NSNull(),
+            "devices_left": (sdkState.devicesLeft as Any?) ?? NSNull(),
+            "allow_inject": sdkState.allowInject,
+            "ts": (sdkState.ts as Any?) ?? NSNull(),
+            "sig_v2": signature
+        ]
+
+        var signRequest = URLRequest(url: signURL)
+        signRequest.httpMethod = "POST"
+        signRequest.timeoutInterval = 10
+        signRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        signRequest.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "key": key,
+            "device_id": deviceID
+        ], options: [.sortedKeys, .withoutEscapingSlashes])
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let (signData, signResponse) = try await URLSession.shared.data(for: signRequest)
+                guard let signHTTP = signResponse as? HTTPURLResponse,
+                      (200..<300).contains(signHTTP.statusCode),
+                      let signJSON = try JSONSerialization.jsonObject(with: signData) as? [String: Any],
+                      let ticket = signJSON["ticket"] as? String,
+                      (32...128).contains(ticket.count) else {
+                    throw URLError(.badServerResponse)
+                }
+
+                var bridgeRequest = URLRequest(url: bridgeURL)
+                bridgeRequest.httpMethod = "POST"
+                bridgeRequest.timeoutInterval = 10
+                bridgeRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                bridgeRequest.httpBody = try JSONSerialization.data(withJSONObject: [
+                    "key": key,
+                    "device_id": deviceID,
+                    "ticket": ticket,
+                    "provider_result": providerResult
+                ], options: [.sortedKeys, .withoutEscapingSlashes])
+
+                let (bridgeData, bridgeResponse) = try await URLSession.shared.data(for: bridgeRequest)
+                guard let bridgeHTTP = bridgeResponse as? HTTPURLResponse,
+                      (200..<300).contains(bridgeHTTP.statusCode),
+                      let bridgeJSON = try JSONSerialization.jsonObject(with: bridgeData) as? [String: Any],
+                      bridgeJSON["valid"] as? Bool == true,
+                      let token = bridgeJSON["client_session"] as? String, !token.isEmpty,
+                      self.activeContentSessionID == requestID,
+                      self.isActive,
+                      self.string(for: self.keyAccount) == key else {
+                    throw URLError(.badServerResponse)
+                }
+
+                self.save(token, for: self.clientSessionAccount)
+                self.activeContentSessionID = nil
+                self.clientSessionRevision += 1
+            } catch {
+                guard self.activeContentSessionID == requestID else { return }
+                self.activeContentSessionID = nil
+                log("patch: content session unavailable; activation remains active")
             }
         }
     }

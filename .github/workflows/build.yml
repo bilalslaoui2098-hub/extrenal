@@ -104,7 +104,11 @@ jobs:
           license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
           assert "M3SB_HMAC_SECRET" not in license_src
           assert "M3SBAPILicenseSDK.verify" in license_src
-          assert '"/sign"' not in license_src and '"/bridge"' not in license_src
+          assert "requestVesperDashContentSession" in license_src
+          assert "activation remains active" in license_src
+          verify_flow = license_src.split("private func verify(key:", 1)[1].split("private func finishVerification", 1)[0]
+          assert "M3SBAPILicenseSDK.verify" in verify_flow and "requestVesperDashContentSession" in verify_flow
+          assert verify_flow.index("self.finishVerification(") < verify_flow.index("self.requestVesperDashContentSession(")
           sdk_src = Path("ThreeOneOSFive/helpers/M3SBAPILicenseSDK.swift").read_text()
           assert "M3SBAPIHMACSecret" in sdk_src and "M3SBAPIPackageToken" in sdk_src
           for source in Path("ThreeOneOSFive").rglob("*.swift"):
