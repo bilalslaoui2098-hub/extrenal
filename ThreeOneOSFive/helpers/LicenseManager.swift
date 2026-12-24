@@ -80,30 +80,24 @@ final class LicenseManager: ObservableObject {
 
     func beginLaunchSession() {
         guard !isBusy else { return }
-        guard string(for: keyAccount) != nil else {
+        guard let key = string(for: keyAccount) else {
             isActive = false
             isLoadingScreen = false
             message = "Key required — enter your access key"
             return
         }
-        isActive = true
-        isLoadingScreen = false
-        guard silentCheckID == nil else { return }
-        let checkID = UUID()
-        silentCheckID = checkID
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self, self.silentCheckID == checkID else { return }
-            self.silentCheckID = nil
-            self.silentCheckWorkItem = nil
-            guard !self.isBusy, let key = self.string(for: self.keyAccount) else { return }
-            self.recordCheckAttempt()
-            self.isBusy = true
-            let verificationID = UUID()
-            self.activeVerificationID = verificationID
-            self.verify(key: key, silent: true, verificationID: verificationID)
-        }
-        silentCheckWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: workItem)
+        cancelPendingSilentCheck()
+        activeContentSessionID = nil
+        delete(clientSessionAccount)
+        clientSessionRevision += 1
+        isActive = false
+        isLoadingScreen = true
+        message = "Checking access key…"
+        recordCheckAttempt()
+        isBusy = true
+        let verificationID = UUID()
+        activeVerificationID = verificationID
+        verify(key: key, silent: true, verificationID: verificationID)
     }
 
     func cancelPendingSilentCheck() {
@@ -239,7 +233,7 @@ final class LicenseManager: ObservableObject {
         guard activeVerificationID == verificationID else { return }
         activeVerificationID = nil
         isBusy = false
-        if !silent { isLoadingScreen = false }
+        isLoadingScreen = false
         switch result {
         case .success(let state):
             expirationDate = state.expiresAt
@@ -284,10 +278,11 @@ final class LicenseManager: ObservableObject {
             isActive = true
             if !silent { message = state.message ?? "Activated successfully" }
         case .failure(.message(let error)):
-            if !silent {
-                isActive = false
-                message = error
-            }
+            isActive = false
+            delete(clientSessionAccount)
+            clientSessionRevision += 1
+            message = error
+            log("license: direct verification failed; cached activation and content session cleared")
         }
     }
 
