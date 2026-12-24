@@ -235,8 +235,9 @@ enum M3SBAPICrypto {
 private func M3SBAPIHardwareModelIdentifier() -> String {
     var info = utsname()
     uname(&info)
+    let machineSize = MemoryLayout.size(ofValue: info.machine)
     return withUnsafePointer(to: &info.machine) {
-        $0.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: info.machine)) {
+        $0.withMemoryRebound(to: CChar.self, capacity: machineSize) {
             String(cString: $0)
         }
     }
