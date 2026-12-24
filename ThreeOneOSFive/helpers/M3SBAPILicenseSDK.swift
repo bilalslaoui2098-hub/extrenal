@@ -77,7 +77,7 @@ public enum M3SBAPIVerifyError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .noCredentials:            return "SDK not configured — ask the owner for your token + HMAC secret."
-        case .unsignedResponse:         return "Server response failed its signature check — refusing to trust it."
+        case .unsignedResponse:         return "M3SB response signature could not be verified — check API signing/version configuration."
         case .missingSignature:         return "Missing HMAC signature."
         case .badSignature:             return "Invalid HMAC signature — wrong secret."
         case .keyNotFound:              return "License key not found."
@@ -158,10 +158,11 @@ enum M3SBAPIDeviceID {
 enum M3SBAPICrypto {
     static func hmacSha256(_ message: String, secret: String) -> String {
         let key = secret.data(using: .utf8)!
+        let messageData = Data(message.utf8)
         var mac = [UInt8](repeating: 0, count: Int(CC_SHA256_DIGEST_LENGTH))
         key.withUnsafeBytes { kPtr in
-            message.data(using: .utf8)!.withUnsafeBytes { mPtr in
-                CCHmac(UInt32(kCCHmacAlgSHA256), kPtr.baseAddress!, key.count, mPtr.baseAddress!, message.count, &mac)
+            messageData.withUnsafeBytes { mPtr in
+                CCHmac(UInt32(kCCHmacAlgSHA256), kPtr.baseAddress!, key.count, mPtr.baseAddress!, messageData.count, &mac)
             }
         }
         return mac.map { String(format: "%02x", $0) }.joined()
@@ -219,6 +220,18 @@ enum M3SBAPICrypto {
               let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData) else { return false }
         let canonical = responseV4Canonical(json: json, method: method, path: path, bodyHash: bodyHash, nonce: nonce, token: token, key: key, deviceID: deviceID, keyId: keyId)
         return publicKey.isValidSignature(signatureData, for: Data(canonical.utf8))
+    }
+
+    static func verifyResponseV2(json: [String: Any], key: String, deviceID: String, secret: String) -> Bool {
+        guard let signature = json["sig_v2"] as? String, !signature.isEmpty,
+              json["license"] as? String == key,
+              json["device_hash"] as? String == sha256(deviceID),
+              let rawTimestamp = json["ts"] as? NSNumber,
+              CFGetTypeID(rawTimestamp) != CFBooleanGetTypeID() else { return false }
+        var timestamp = rawTimestamp.doubleValue
+        if timestamp > 10_000_000_000 { timestamp /= 1000.0 }
+        guard abs(Date().timeIntervalSince1970 - timestamp) <= 300 else { return false }
+        return verifyResponse(payload: canonicalPayload(json), signature: signature, secret: secret)
     }
 
     static func verifyResponse(payload: String, signature: String, secret: String) -> Bool {
@@ -286,14 +299,21 @@ public enum M3SBAPILicenseSDK {
             }
             let state = M3SBAPILicenseSDK.decode(json)
 
-            guard M3SBAPICrypto.verifyResponseV4(json: json,
-                                                  method: "POST",
-                                                  path: "/api/sdk/verify",
-                                                  bodyHash: req.value(forHTTPHeaderField: "X-M3SB-Body-SHA256") ?? "",
-                                                  nonce: req.value(forHTTPHeaderField: "X-M3SB-Nonce") ?? "",
-                                                  token: M3SBAPISDKConfig.token,
-                                                  key: key,
-                                                  deviceID: deviceID) else {
+            let trustedV4 = M3SBAPICrypto.verifyResponseV4(json: json,
+                                                           method: "POST",
+                                                           path: "/api/sdk/verify",
+                                                           bodyHash: req.value(forHTTPHeaderField: "X-M3SB-Body-SHA256") ?? "",
+                                                           nonce: req.value(forHTTPHeaderField: "X-M3SB-Nonce") ?? "",
+                                                           token: M3SBAPISDKConfig.token,
+                                                           key: key,
+                                                           deviceID: deviceID)
+            let trustedV2 = M3SBAPICrypto.verifyResponseV2(
+                json: json,
+                key: key,
+                deviceID: deviceID,
+                secret: M3SBAPISDKConfig.hmacSecret
+            )
+            guard trustedV4 || trustedV2 else {
                 completion(.failure(.unsignedResponse)); return
             }
             completion(.success(state))

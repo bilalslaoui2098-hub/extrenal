@@ -116,6 +116,10 @@ jobs:
           assert "isActive = false" in failed_verification and "delete(clientSessionAccount)" in failed_verification
           sdk_src = Path("ThreeOneOSFive/helpers/M3SBAPILicenseSDK.swift").read_text()
           assert "M3SBAPIHMACSecret" in sdk_src and "M3SBAPIPackageToken" in sdk_src
+          assert "verifyResponseV4" in sdk_src and "verifyResponseV2" in sdk_src and 'json["sig_v2"]' in sdk_src
+          hmac_verify = sdk_src.split("static func verifyResponse(payload:", 1)[1].split("\n    }", 1)[0]
+          assert "hmacSha256(payload, secret: secret)" in hmac_verify and "return diff == 0" in hmac_verify
+          assert "guard trustedV4 || trustedV2 else" in sdk_src
           for source in Path("ThreeOneOSFive").rglob("*.swift"):
               assert "SAKK" not in source.read_text(encoding="utf-8"), source
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
