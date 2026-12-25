@@ -41,13 +41,14 @@ enum VesperSecurity {
     }
 
     /// Install the server-provided parent-process name substrings used by the
-    /// anti-debug parent check. When the server is unreachable this check is
-    /// skipped; PT_DENY_ATTACH and P_TRACED remain in effect regardless.
+    /// anti-debug parent check. Empty server values fall back to the built-in
+    /// defaults below, so the check is never silently disabled just because
+    /// the release policy could not be fetched (or was never configured).
     static func installInstrumentationConfiguration(signatures: [String], toolPaths: [String], parentNameSubstrings: [String] = []) {
         stateLock.lock()
-        installedSignatures = signatures
-        installedToolPaths = toolPaths
-        installedParentNameSubstrings = parentNameSubstrings
+        installedSignatures = signatures.isEmpty ? defaultSignatures : signatures
+        installedToolPaths = toolPaths.isEmpty ? defaultToolPaths : toolPaths
+        installedParentNameSubstrings = parentNameSubstrings.isEmpty ? defaultParentSubstrings : parentNameSubstrings
         stateLock.unlock()
     }
 
@@ -157,21 +158,62 @@ enum VesperSecurity {
     private static var installedSignatures: [String] = []
     private static var installedToolPaths: [String] = []
 
+    // Built-in fallbacks (XOR-obfuscated like bindingSalt so the plain tool
+    // names do not appear in `strings` output). These make anti-Frida /
+    // anti-debugserver / anti-IDA protection active from the first launch,
+    // before any server release policy arrives. The server can still
+    // override them with its own lists via installInstrumentationConfiguration.
+    private static let defaultSignatures: [String] = [
+        _decode([60, 40, 51, 62, 59]),
+        _decode([61, 59, 62, 61, 63, 46]),
+        _decode([57, 35, 57, 40, 51, 42, 46]),
+        _decode([41, 47, 56, 41, 46, 40, 59, 46, 63]),
+        _decode([63, 54, 54, 63, 49, 51, 46]),
+        _decode([54, 51, 56, 50, 53, 53, 49, 63, 40]),
+        _decode([41, 47, 56, 41, 46, 51, 46, 47, 46, 63]),
+        _decode([46, 45, 63, 59, 49, 51, 52, 48, 63, 57, 46]),
+        _decode([40, 53, 57, 49, 63, 46, 56, 53, 53, 46, 41, 46, 40, 59, 42]),
+        _decode([62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40]),
+        _decode([54, 54, 62, 56])
+    ]
+
+    private static let defaultToolPaths: [String] = [
+        _decode([117, 47, 41, 40, 117, 41, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
+        _decode([117, 47, 41, 40, 117, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
+        _decode([117, 47, 41, 40, 117, 54, 53, 57, 59, 54, 117, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
+        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
+        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 56, 51, 52, 117, 62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40]),
+        _decode([117, 47, 41, 40, 117, 56, 51, 52, 117, 62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40])
+    ]
+
+    private static let defaultParentSubstrings: [String] = [
+        _decode([62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40]),
+        _decode([54, 54, 62, 56]),
+        _decode([60, 40, 51, 62, 59]),
+        _decode([61, 62, 56]),
+        _decode([57, 35, 57, 40, 51, 42, 46]),
+        _decode([51, 62, 59, 42, 40, 53]),
+        _decode([61, 50, 51, 62, 40, 59])
+    ]
+
     private static func instrumentationViolation() -> String? {
         stateLock.lock()
         let signatures = installedSignatures
         let toolPaths = installedToolPaths
         stateLock.unlock()
-        guard !signatures.isEmpty || !toolPaths.isEmpty else { return nil }
+        // Fall back to built-ins even if install() was never called with a
+        // server configuration (e.g. policy fetch failed on first launch).
+        let effectiveSignatures = signatures.isEmpty ? defaultSignatures : signatures
+        let effectiveToolPaths = toolPaths.isEmpty ? defaultToolPaths : toolPaths
         let loaded = _dyld_image_count()
         for index in 0..<loaded {
             guard let rawName = _dyld_get_image_name(index) else { continue }
             let path = String(cString: rawName).lowercased()
-            for needle in signatures where path.contains(needle) {
+            for needle in effectiveSignatures where path.contains(needle) {
                 return "instrumentation"
             }
         }
-        for path in toolPaths where FileManager.default.fileExists(atPath: path) {
+        for path in effectiveToolPaths where FileManager.default.fileExists(atPath: path) {
             return "instrumentation-tool"
         }
         return nil

@@ -481,6 +481,15 @@ def too_large(_):
 
 
 @app.get("/health")
+@app.after_request
+def _security_headers(response):
+    response.headers.setdefault("Cache-Control", "no-store")
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    return response
+
+
 def health():
     return jsonify(ok=True, service="vesperdash", time=int(time.time()))
 
@@ -827,7 +836,7 @@ def sign_activation_request():
     ticket = secrets.token_urlsafe(32)
     ticket_hash = hashlib.sha256(ticket.encode()).hexdigest()
     license_hash, device_hash = hashlib.sha256(key.encode()).hexdigest(), hashlib.sha256(device_id.encode()).hexdigest()
-    ip = request.headers.get("X-Forwarded-For", request.remote_addr or "unknown").split(",", 1)[0].strip()
+    ip = (request.headers.get("X-Forwarded-For", "").split(",")[-1].strip() if os.environ.get("TRUST_PROXY_HEADERS") == "1" else "") or (request.remote_addr or "unknown")
     subjects = [("ip", hashlib.sha256(ip.encode()).hexdigest()), ("license", license_hash), ("device", device_hash)]
     conn = db()
     try:

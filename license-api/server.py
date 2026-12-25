@@ -172,9 +172,14 @@ def _audit_dict(row):
 
 
 def _client_ip():
-    forwarded = request.headers.get("X-Forwarded-For", "")
-    if forwarded:
-        return forwarded.split(",", 1)[0].strip() or "unknown"
+    # Never trust X-Forwarded-For blindly: anyone can forge it to rotate
+    # the rate-limit bucket and brute-force keys. Only honour it when
+    # TRUST_PROXY_HEADERS=1 (i.e. a trusted reverse proxy strips/sets it),
+    # and even then take the LAST hop (closest to us), not the first.
+    if os.environ.get("TRUST_PROXY_HEADERS") == "1":
+        forwarded = request.headers.get("X-Forwarded-For", "")
+        if forwarded:
+            return forwarded.split(",")[-1].strip() or "unknown"
     return request.remote_addr or "unknown"
 
 
