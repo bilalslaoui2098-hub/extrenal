@@ -527,7 +527,6 @@ def too_large(_):
     return jsonify(error="file too large"), 413
 
 
-@app.get("/health")
 def _security_headers(response):
     response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
