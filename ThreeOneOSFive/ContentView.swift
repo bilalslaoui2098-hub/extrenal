@@ -1150,6 +1150,14 @@ enum EmbeddedAppResources {
 
     private static func findPayload(handle: FileHandle, fileSize: UInt64) throws -> (UInt64, UInt64)? {
         let blockSize: UInt64 = 1_048_576
+        // The build appends up to 400 MiB of zero padding BEFORE the payload,
+        // so the footer is always in the last ~17 MiB of the file. Scanning
+        // the whole executable byte-by-byte on every launch could exceed
+        // the watchdog on slower devices (a launch crash that looks random
+        // across models). Restrict the scan to a tail window; if the footer
+        // is not there, fall back to the full backward scan.
+        let tailWindow: UInt64 = 17_000_000
+        let scanFloor: UInt64 = fileSize > tailWindow ? fileSize - tailWindow : 0
         var scanEnd = fileSize
         while scanEnd > 0 {
             let scanStart = scanEnd > blockSize ? scanEnd - blockSize : 0
@@ -1167,6 +1175,13 @@ enum EmbeddedAppResources {
                 }
             }
             if scanStart == 0 { break }
+            if scanStart <= scanFloor {
+                // Fast path exhausted the tail window without finding the
+                // footer: continue with the legacy full-file scan.
+                if scanFloor == 0 { break }
+                scanEnd = scanStart + UInt64(footerSize - 1)
+                continue
+            }
             scanEnd = scanStart + UInt64(footerSize - 1)
         }
         return nil
