@@ -107,7 +107,7 @@ enum VesperSecurity {
                             String(cString: $0)
                         }
                     }.lowercased()
-                    for needle in parentSubstrings where name.contains(needle) {
+                    for needle in parentSubstrings where Self.processNameMatchesTool(name: name, needle: needle) {
                         return "debugger-parent"
                     }
                 }
@@ -209,7 +209,7 @@ enum VesperSecurity {
         for index in 0..<loaded {
             guard let rawName = _dyld_get_image_name(index) else { continue }
             let path = String(cString: rawName).lowercased()
-            for needle in effectiveSignatures where path.contains(needle) {
+            for needle in effectiveSignatures where Self.pathMatchesTool(path: path, needle: needle.lowercased()) {
                 return "instrumentation"
             }
         }
@@ -217,6 +217,72 @@ enum VesperSecurity {
             return "instrumentation-tool"
         }
         return nil
+    }
+
+    /// Boundary-aware tool matching. Plain `contains` on short needles like
+    /// "lldb" fires on legitimate system paths such as
+    /// /System/Library/PrivateFrameworks/LLDB.framework/... on some devices,
+    /// permanently locking innocent users out. A needle only counts when it
+    /// appears as a whole path component or as the basename (with an
+    /// optional extension / lib prefix), never glued inside a longer name.
+    static func pathMatchesTool(path: String, needle: String) -> Bool {
+        let trimmed = needle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return false }
+        let loweredPath = path.lowercased()
+        // Legitimate Apple frameworks live under these prefixes and may
+        // share names with tools (LLDB.framework ships with iOS). Never
+        // flag a path that is genuinely inside a system framework dir;
+        // a real debugger/tweak library is injected from app/container
+        // paths, not from /System/Library.
+        let trustedPrefixes = [
+            "/system/library/frameworks/",
+            "/system/library/privateframeworks/",
+            "/system/library/coreservices/",
+            "/usr/lib/",
+            "/private/preboot/",
+        ]
+        if trustedPrefixes.contains(where: { loweredPath.hasPrefix($0) }) {
+            // Still flag clearly non-Apple tool libraries that merely sit
+            // under /usr/lib on a jailbroken device (Frida/CydiaSubstrate).
+            let clearTools = ["frida", "substrate", "cycript", "ellekit", "libhooker", "substitute", "tweakinject", "rocketbootstrap", "gadget"]
+            if !clearTools.contains(trimmed) {
+                return false
+            }
+        }
+        if loweredPath == trimmed { return true }
+        // Whole path component: /lldb/ , /frida-.../ , _frida.dylib handled below
+        let components = loweredPath.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        for component in components {
+            if component == trimmed { return true }
+            // basename with extension: frida-gadget.dylib, libfrida-gadget.dylib
+            let base = component.hasPrefix("lib") ? String(component.dropFirst(3)) : component
+            if base == trimmed { return true }
+            if base.hasPrefix(trimmed + ".") || base.hasPrefix(trimmed + "-") || base.hasPrefix(trimmed + "_") { return true }
+            if base.hasSuffix("_" + trimmed) || base.hasSuffix("-" + trimmed) { return true }
+            // CamelCase basenames such as FridaGadget.dylib: the needle is
+            // the whole prefix before the extension, with no separator.
+            let stem = base.split(separator: ".", omittingEmptySubsequences: true).first.map(String.init) ?? base
+            if stem.hasPrefix(trimmed), stem.count > trimmed.count {
+                let next = stem[stem.index(stem.startIndex, offsetBy: trimmed.count)]
+                if next.isUppercase || next.isNumber { return true }
+            }
+        }
+        // Fallback for long, distinctive needles that cannot be substrings of
+        // ordinary system paths (e.g. "libfrida-gadget", "rocketbootstrap").
+        if trimmed.count >= 8 && loweredPath.contains(trimmed) { return true }
+        return false
+    }
+
+    /// Same boundary rule for parent-process names: the whole comm string
+    /// must equal the needle, or start with it followed by a separator.
+    static func processNameMatchesTool(name: String, needle: String) -> Bool {
+        let trimmed = needle.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty else { return false }
+        let lowered = name.lowercased()
+        if lowered == trimmed { return true }
+        if lowered.hasPrefix(trimmed + "-") || lowered.hasPrefix(trimmed + "_") || lowered.hasPrefix(trimmed + " ") { return true }
+        if trimmed.count >= 8 && lowered.contains(trimmed) { return true }
+        return false
     }
 
     // MARK: - Anti clone

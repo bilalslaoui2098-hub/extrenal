@@ -32,6 +32,40 @@ final class LicenseManager: ObservableObject {
     private var activeVerificationID: UUID?
     private var activeContentSessionID: UUID?
     private var integrityTimer: Timer?
+    // A single transient integrity hit (flaky sysctl, a system framework
+    // path that happens to contain a short tool needle, a proxy toggled
+    // by a VPN app) must not permanently lock an innocent user. The dead
+    // man switch only fires after the SAME violation is seen on two
+    // separate checks at least 2 seconds apart; a clean check in between
+    // resets the counter. Real instrumentation stays loaded, so it still
+    // triggers within a few seconds.
+    private var pendingIntegrityReason: String?
+    private var pendingIntegrityFirstSeenAt: Date?
+    private var pendingIntegrityStrikes = 0
+
+    private func noteIntegrityViolation(_ reason: String) {
+        let now = Date()
+        if pendingIntegrityReason == reason,
+           let firstSeen = pendingIntegrityFirstSeenAt,
+           now.timeIntervalSince(firstSeen) >= 2 {
+            pendingIntegrityStrikes += 1
+        } else if pendingIntegrityReason != reason {
+            pendingIntegrityReason = reason
+            pendingIntegrityFirstSeenAt = now
+            pendingIntegrityStrikes = 1
+        }
+        if pendingIntegrityStrikes >= 2 {
+            triggerDeadManSwitch(reason: reason)
+        } else {
+            log("security: integrity hit \(pendingIntegrityStrikes)/2 (\(reason))")
+        }
+    }
+
+    private func clearPendingIntegrityViolation() {
+        pendingIntegrityReason = nil
+        pendingIntegrityFirstSeenAt = nil
+        pendingIntegrityStrikes = 0
+    }
 
     init() {
         // Never trust a stored key before the server verifies it again.
@@ -53,7 +87,7 @@ final class LicenseManager: ObservableObject {
             isActive = false
             message = "Security lock active — reinstall the app"
         } else if let reason = VesperSecurity.integrityViolation() {
-            triggerDeadManSwitch(reason: reason)
+            noteIntegrityViolation(reason)
         }
         startIntegrityWatch()
     }
@@ -64,12 +98,21 @@ final class LicenseManager: ObservableObject {
     /// previous install must not survive a reinstall, so clear it on first launch.
     private func clearLockAfterReinstallIfNeeded() {
         let markerKey = "vesper-install-marker"
-        guard UserDefaults.standard.string(forKey: markerKey) == nil else { return }
+        // UserDefaults can survive reinstalls for sideloaded apps (and the
+        // marker used to be written even when a lock was present), which
+        // leaked locks across installs. Use the install binding token as
+        // the marker instead: a fresh install has a different container,
+        // so a missing marker reliably means "new install".
+        let binding = VesperSecurity.installBindingToken()
+        let defaults = UserDefaults.standard
+        if defaults.string(forKey: markerKey) == binding {
+            return // same install, keep any lock
+        }
         if string(for: VesperSecurity.securityLockAccount) != nil {
             delete(VesperSecurity.securityLockAccount)
-            log("security: install marker missing; cleared stale security lock")
+            log("security: install marker mismatch; cleared stale security lock")
         }
-        UserDefaults.standard.set(UUID().uuidString, forKey: markerKey)
+        defaults.set(binding, forKey: markerKey)
     }
 
     private func startIntegrityWatch() {
@@ -86,7 +129,9 @@ final class LicenseManager: ObservableObject {
     private func enforceRuntimeIntegrity() {
         guard !securityLocked else { return }
         if let reason = VesperSecurity.integrityViolation() {
-            triggerDeadManSwitch(reason: reason)
+            noteIntegrityViolation(reason)
+        } else {
+            clearPendingIntegrityViolation()
         }
     }
 
@@ -313,7 +358,10 @@ final class LicenseManager: ObservableObject {
     private func verify(key: String, silent: Bool, verificationID: UUID) {
         if securityLocked { return }
         if let reason = VesperSecurity.integrityViolation() {
-            triggerDeadManSwitch(reason: reason)
+            noteIntegrityViolation(reason)
+            if securityLocked { return }
+            // First strike only: do not block this login attempt, the
+            // watcher will confirm or clear it within seconds.
             return
         }
         // Preserve the prior device binding where possible to avoid consuming a new device slot.
@@ -406,7 +454,8 @@ final class LicenseManager: ObservableObject {
                 delete(clientSessionAccount)
             }
             if let reason = VesperSecurity.integrityViolation() {
-                triggerDeadManSwitch(reason: reason)
+                noteIntegrityViolation(reason)
+                if securityLocked { return }
                 return
             }
             clientSessionRevision += 1
