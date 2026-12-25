@@ -30,9 +30,9 @@ JEFRY_USERNAME = os.environ.get("VESPERDASH_JEFRY_USERNAME", "jefry")
 JEFRY_PASSWORD = os.environ.get("VESPERDASH_JEFRY_PASSWORD", "")
 SESSION_TTL = int(os.environ.get("VESPERDASH_SESSION_TTL", str(7 * 24 * 60 * 60)))
 CLIENT_SESSION_TTL = int(os.environ.get("VESPERDASH_CLIENT_SESSION_TTL", str(60 * 60)))
-M3SB_API_BASE_URL = os.environ.get("VESPERDASH_M3SB_API_BASE_URL", os.environ.get("M3SB_API_BASE_URL", "https://api.m3sbapi.shop")).rstrip("/")
-M3SB_PACKAGE_TOKEN = os.environ.get("VESPERDASH_M3SB_PACKAGE_TOKEN", os.environ.get("M3SB_PACKAGE_TOKEN", ""))
-M3SB_HMAC_SECRET = os.environ.get("VESPERDASH_M3SB_HMAC_SECRET", os.environ.get("M3SB_HMAC_SECRET", ""))
+VESPER_LICENSE_URL = os.environ.get("VESPERDASH_LICENSE_API_URL", os.environ.get("VESPER_LICENSE_URL", "")).rstrip("/")
+VESPER_PACKAGE_TOKEN = os.environ.get("VESPERDASH_PACKAGE_TOKEN", os.environ.get("VESPER_PACKAGE_TOKEN", ""))
+VESPER_HMAC_SECRET = os.environ.get("VESPERDASH_HMAC_SECRET", os.environ.get("VESPER_HMAC_SECRET", ""))
 VESPERDASH_PACKAGE_PASSWORDS = os.environ.get("VESPERDASH_PACKAGE_PASSWORDS", "")
 MAX_UPLOAD = int(os.environ.get("VESPERDASH_MAX_UPLOAD", str(80 * 1024 * 1024)))
 ALLOWED_BUNDLES = {"com.dts.freefireth", "com.dts.freefiremax"}
@@ -531,7 +531,7 @@ def _signature_value(value):
     return str(value)
 
 
-def _m3sb_response_trust_error(payload, expected_key, expected_device_hash):
+def _vesper_response_trust_error(payload, expected_key, expected_device_hash):
     signature = payload.get("sig_v2")
     raw_timestamp = payload.get("ts")
     if not isinstance(signature, str) or not signature:
@@ -552,7 +552,7 @@ def _m3sb_response_trust_error(payload, expected_key, expected_device_hash):
         value = payload.get(field)
         parts.append(f"{field}=" if value is None else f"{field}={_signature_value(value)}")
     canonical = "&".join(parts)
-    expected = hmac.new(M3SB_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    expected = hmac.new(VESPER_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(signature, expected):
         return "signature_mismatch"
     if payload.get("license") != expected_key:
@@ -562,8 +562,8 @@ def _m3sb_response_trust_error(payload, expected_key, expected_device_hash):
     return None
 
 
-def _m3sb_response_is_trusted(payload, expected_key, expected_device_hash):
-    return _m3sb_response_trust_error(payload, expected_key, expected_device_hash) is None
+def _vesper_response_is_trusted(payload, expected_key, expected_device_hash):
+    return _vesper_response_trust_error(payload, expected_key, expected_device_hash) is None
 
 
 def _expiry_timestamp(value):
@@ -589,11 +589,11 @@ class LicenseProviderHTTPError(RuntimeError):
         super().__init__(f"license provider rejected request (HTTP {self.status_code})")
 
 
-def _verify_license_with_m3sb(key, device_id, body):
-    if not M3SB_PACKAGE_TOKEN or not M3SB_HMAC_SECRET:
+def _verify_license_with_vesper(key, device_id, body):
+    if not VESPER_PACKAGE_TOKEN or not VESPER_HMAC_SECRET:
         raise RuntimeError("license service is not configured")
     payload = {
-        "token": M3SB_PACKAGE_TOKEN,
+        "token": VESPER_PACKAGE_TOKEN,
         "key": key,
         "device_id": device_id,
         "dylibs": str(max(0, min(int(body.get("dylibs", 0)), 128))),
@@ -608,19 +608,19 @@ def _verify_license_with_m3sb(key, device_id, body):
     # Match the original iOS client: UUID().uuidString without hyphens.
     nonce = uuid.uuid4().hex.upper()
     body_hash = hashlib.sha256(body_data).hexdigest()
-    canonical = "\n".join(("M3SB-API-SIGNATURE-V3", "POST", "/api/sdk/verify", timestamp, nonce, body_hash, M3SB_PACKAGE_TOKEN, key, device_id))
-    signature = hmac.new(M3SB_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    canonical = "\n".join(("VESPER-API-SIGNATURE-V3", "POST", "/api/sdk/verify", timestamp, nonce, body_hash, VESPER_PACKAGE_TOKEN, key, device_id))
+    signature = hmac.new(VESPER_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     req = urllib.request.Request(
-        f"{M3SB_API_BASE_URL}/api/sdk/verify",
+        f"{VESPER_LICENSE_URL}/api/sdk/verify",
         data=body_data,
         headers={
             "Content-Type": "application/json",
-            "X-APON-Client": "APON/3.0 (iOS)",
-            "X-M3SB-Signature-Version": "3",
-            "X-M3SB-Timestamp": timestamp,
-            "X-M3SB-Nonce": nonce,
-            "X-M3SB-Body-SHA256": body_hash,
-            "X-M3SB-Signature": signature,
+            "X-Vesper-Client": "VESPER API/3.0 (iOS)",
+            "X-Vesper-Signature-Version": "3",
+            "X-Vesper-Timestamp": timestamp,
+            "X-Vesper-Nonce": nonce,
+            "X-Vesper-Body-SHA256": body_hash,
+            "X-Vesper-Signature": signature,
         },
         method="POST",
     )
@@ -656,10 +656,10 @@ ACTIVATION_RATE_LIMITS = {"ip": 30, "license": 8, "device": 8}
 
 
 def _activation_payload(key, device_id, body):
-    if not M3SB_PACKAGE_TOKEN or not M3SB_HMAC_SECRET:
+    if not VESPER_PACKAGE_TOKEN or not VESPER_HMAC_SECRET:
         raise RuntimeError("license service is not configured")
     return {
-        "token": M3SB_PACKAGE_TOKEN, "key": key, "device_id": device_id,
+        "token": VESPER_PACKAGE_TOKEN, "key": key, "device_id": device_id,
         "dylibs": str(max(0, min(int(body.get("dylibs", 0)), 128))),
         "udid": hashlib.sha256(device_id.encode()).hexdigest(),
         "device_hash": hashlib.sha256(device_id.encode()).hexdigest(),
@@ -684,7 +684,7 @@ def _consume_rate_limit(conn, subjects, now):
 
 @app.post("/api/client/session/sign")
 def sign_activation_request():
-    if not M3SB_PACKAGE_TOKEN or not M3SB_HMAC_SECRET or not M3SB_API_BASE_URL.startswith("https://"):
+    if not VESPER_PACKAGE_TOKEN or not VESPER_HMAC_SECRET or not VESPER_LICENSE_URL.startswith("https://"):
         return jsonify(valid=False, message="license signing is not configured"), 503
     body = request.get_json(silent=True)
     if not isinstance(body, dict):
@@ -700,8 +700,8 @@ def sign_activation_request():
     now = int(time.time())
     timestamp, nonce = str(now), uuid.uuid4().hex.upper()
     body_hash = hashlib.sha256(encoded).hexdigest()
-    canonical = "\n".join(("M3SB-API-SIGNATURE-V3", "POST", "/api/sdk/verify", timestamp, nonce, body_hash, M3SB_PACKAGE_TOKEN, key, device_id))
-    signature = hmac.new(M3SB_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    canonical = "\n".join(("VESPER-API-SIGNATURE-V3", "POST", "/api/sdk/verify", timestamp, nonce, body_hash, VESPER_PACKAGE_TOKEN, key, device_id))
+    signature = hmac.new(VESPER_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     ticket = secrets.token_urlsafe(32)
     ticket_hash = hashlib.sha256(ticket.encode()).hexdigest()
     license_hash, device_hash = hashlib.sha256(key.encode()).hexdigest(), hashlib.sha256(device_id.encode()).hexdigest()
@@ -720,7 +720,7 @@ def sign_activation_request():
     finally:
         conn.close()
     response = jsonify(ticket=ticket, ticket_expires_at=now + ACTIVATION_TICKET_TTL,
-        provider_url=M3SB_API_BASE_URL + "/api/sdk/verify", provider_body=payload,
+        provider_url=VESPER_LICENSE_URL + "/api/sdk/verify", provider_body=payload,
         timestamp=timestamp, nonce=nonce, body_sha256=body_hash, signature=signature)
     response.headers["Cache-Control"] = "no-store"
     return response
@@ -781,7 +781,7 @@ def _issue_client_session(result, key, device_id):
 
 @app.post("/api/client/session/bridge")
 def verify_license_and_issue_client_session():
-    if not M3SB_HMAC_SECRET:
+    if not VESPER_HMAC_SECRET:
         return jsonify(valid=False, message="license response verification is not configured"), 503
     if request.content_length is not None and request.content_length > 65536:
         return jsonify(valid=False, message="provider response is too large"), 413
@@ -793,7 +793,7 @@ def verify_license_and_issue_client_session():
         return jsonify(valid=False, message="key, device or ticket is invalid"), 400
     result = body["provider_result"]
     device_hash = hashlib.sha256(device_id.encode()).hexdigest()
-    trust_error = _m3sb_response_trust_error(result, key, device_hash)
+    trust_error = _vesper_response_trust_error(result, key, device_hash)
     if trust_error:
         return jsonify(valid=False, status=trust_error, message=f"license response could not be verified ({trust_error})"), 502
     now = int(time.time())

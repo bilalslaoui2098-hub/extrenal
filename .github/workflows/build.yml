@@ -27,6 +27,11 @@ jobs:
       - name: Test authenticated client API
         run: .venv-server-tests/bin/python -m unittest discover -s vesperdash -v
 
+      - name: Test VESPER license API
+        run: |
+          .venv-server-tests/bin/python -m pip install -r license-api/requirements.txt
+          (cd license-api && ../.venv-server-tests/bin/python -m unittest test_server -v)
+
       - name: Verify embedded localization table
         run: python3 generate_embedded_localizations.py --check
 
@@ -102,28 +107,43 @@ jobs:
           assert "static let accent" in theme and "static var pageBackground" in theme and "VesperToggleStyle" in theme and "VesperCard" in theme and "darkModeKey" in theme
           assert "redKey" not in theme and "rainbowHue" not in theme
           license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
-          assert "M3SB_HMAC_SECRET" not in license_src
-          assert "M3SBAPILicenseSDK.verify" in license_src
+          assert "VESPER_HMAC_SECRET" not in license_src
+          assert "VesperLicenseSDK.verify" in license_src
           assert "requestVesperDashContentSession" in license_src
           assert "activation remains active" in license_src
+          assert "triggerDeadManSwitch" in license_src and "securityLocked" in license_src
+          assert "VesperSecurity.integrityViolation()" in license_src
+          assert "isActive = string(for: keyAccount)" not in license_src
           verify_flow = license_src.split("private func verify(key:", 1)[1].split("private func finishVerification", 1)[0]
-          assert "M3SBAPILicenseSDK.verify" in verify_flow and "requestVesperDashContentSession" in verify_flow
+          assert "VesperLicenseSDK.verify" in verify_flow and "requestVesperDashContentSession" in verify_flow
+          assert "VesperSecurity.integrityViolation()" in verify_flow
           assert verify_flow.index("self.finishVerification(") < verify_flow.index("self.requestVesperDashContentSession(")
           launch_flow = license_src.split("func beginLaunchSession()", 1)[1].split("func cancelPendingSilentCheck()", 1)[0]
           assert "delete(clientSessionAccount)" in launch_flow and "isActive = false" in launch_flow
+          assert "securityLocked" in launch_flow
           assert "verify(key: key, silent: true" in launch_flow
           failed_verification = license_src.split("case .failure(.message(let error)):", 1)[1].split("\n        }\n    }", 1)[0]
           assert "isActive = false" in failed_verification and "delete(clientSessionAccount)" in failed_verification
-          sdk_src = Path("ThreeOneOSFive/helpers/M3SBAPILicenseSDK.swift").read_text()
-          assert "M3SBAPIHMACSecret" in sdk_src and "M3SBAPIPackageToken" in sdk_src
-          assert "verifyResponseV4" in sdk_src and "verifyResponseV2" in sdk_src and 'json["sig_v2"]' in sdk_src
-          hmac_verify = sdk_src.split("static func verifyResponse(payload:", 1)[1].split("\n    }", 1)[0]
-          assert "hmacSha256(payload, secret: secret)" in hmac_verify and "return diff == 0" in hmac_verify
-          assert "guard trustedV4 || trustedV2 else" in sdk_src
+          sdk_src = Path("ThreeOneOSFive/helpers/VesperLicenseSDK.swift").read_text()
+          assert "VesperHMACSecret" in sdk_src and "VesperPackageToken" in sdk_src
+          assert "VesperLicenseServerURL" in sdk_src and "VesperLicenseServerFallbackURL" in sdk_src
+          assert "VESPER-API-SIGNATURE-V3" in sdk_src and "VESPER-API-RESPONSE-SIGNATURE-V4" in sdk_src
+          assert "X-Vesper-Signature" in sdk_src and "X-Vesper-Nonce" in sdk_src
+          assert "verifyResponseV4" in sdk_src
+          assert "verifyResponseV2" not in sdk_src and "verifyResponse(payload:" not in sdk_src
+          assert "guard trustedV4 || trustedV2 else" not in sdk_src
+          assert not Path("ThreeOneOSFive/helpers/M3SBAPILicenseSDK.swift").exists()
           for source in Path("ThreeOneOSFive").rglob("*.swift"):
-              assert "SAKK" not in source.read_text(encoding="utf-8"), source
+              text = source.read_text(encoding="utf-8")
+              assert "SAKK" not in text, source
+              assert "m3sb" not in text.lower(), source
+          for source in list(Path("vesperdash").glob("*.py")) + list(Path("vesperdash").glob("*.sh")) + list(Path("license-api").glob("*.py")) + [Path("build_unsigned.sh")]:
+              assert "m3sb" not in source.read_text(encoding="utf-8").lower(), source
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
           assert '@_silgen_name("ptrace")' in security and "vesperRawPtrace(31, 0, nil, 0)" in security and "P_TRACED" in security and "installBindingToken" in security
+          assert "CFNetworkCopySystemProxySettings" in security and "proxyConfigured" in security
+          assert "frida-environment" in security and "debugger-parent" in security and "instrumentation-tool" in security
+          assert "vesper-dead-man-lock" in security
           decoys = Path("ThreeOneOSFive/helpers/VesperCredentialCache.swift").read_text()
           assert sum(1 for line in decoys.splitlines() if line.strip().startswith('"')) >= 200
           assert "VesperSecurity.install()" in Path("ThreeOneOSFive/App.swift").read_text()
@@ -134,8 +154,10 @@ jobs:
 
       - name: Build unsigned IPA
         env:
-          M3SB_PACKAGE_TOKEN: ${{ secrets.M3SB_PACKAGE_TOKEN }}
-          M3SB_HMAC_SECRET: ${{ secrets.M3SB_HMAC_SECRET }}
+          VESPER_PACKAGE_TOKEN: ${{ secrets.VESPER_PACKAGE_TOKEN }}
+          VESPER_HMAC_SECRET: ${{ secrets.VESPER_HMAC_SECRET }}
+          VESPER_LICENSE_URL: ${{ vars.VESPER_LICENSE_URL }}
+          VESPER_LICENSE_URL_FALLBACK: ${{ vars.VESPER_LICENSE_URL_FALLBACK }}
         run: |
           chmod +x build_unsigned.sh build_esign_ready_ipa.sh
           ./build_unsigned.sh
@@ -143,7 +165,7 @@ jobs:
       - name: Prepare IPA
         run: ./build_esign_ready_ipa.sh build/VESPER-Build-49-unsigned.ipa
 
-      - name: Verify direct M3SB licensing, app identity and lean executable
+      - name: Verify direct VESPER licensing, app identity and lean executable
         run: |
           set -euo pipefail
           rm -rf /tmp/vesper-ipa-check
@@ -176,13 +198,16 @@ jobs:
               raise SystemExit("The VESPER app display name or executable name is incorrect.")
           if info.get("UIFileSharingEnabled") or info.get("LSSupportsOpeningDocumentsInPlace"):
               raise SystemExit("App-wide Documents sharing must remain disabled.")
-          if len(info.get("M3SBAPIPackageToken", "")) < 16:
-              raise SystemExit("M3SBAPIPackageToken missing; configure GitHub Actions secret M3SB_PACKAGE_TOKEN.")
-          if len(info.get("M3SBAPIHMACSecret", "")) < 32:
-              raise SystemExit("M3SBAPIHMACSecret missing; configure GitHub Actions secret M3SB_HMAC_SECRET.")
-          if not info.get("M3SBAPIServerURL", "").startswith("https://"):
-              raise SystemExit("M3SBAPIServerURL must use HTTPS.")
-          print("Verified: direct M3SB SDK configuration, resource footer and executable padding are present.")
+          if len(info.get("VesperPackageToken", "")) < 16:
+              raise SystemExit("VesperPackageToken missing; configure GitHub Actions secret VESPER_PACKAGE_TOKEN.")
+          if len(info.get("VesperHMACSecret", "")) < 32:
+              raise SystemExit("VesperHMACSecret missing; configure GitHub Actions secret VESPER_HMAC_SECRET.")
+          if not info.get("VesperLicenseServerURL", "").startswith("https://"):
+              raise SystemExit("VesperLicenseServerURL must use HTTPS; configure repository variable VESPER_LICENSE_URL.")
+          fallback = info.get("VesperLicenseServerFallbackURL", "")
+          if fallback and not fallback.startswith("https://"):
+              raise SystemExit("VesperLicenseServerFallbackURL must use HTTPS.")
+          print("Verified: direct VESPER SDK configuration, resource footer and executable padding are present.")
           PY
           IPA_BYTES="$(wc -c < build/VESPER-Build-49-unsigned.ipa | tr -d ' ')"
           echo "Compressed IPA size: ${IPA_BYTES} bytes"

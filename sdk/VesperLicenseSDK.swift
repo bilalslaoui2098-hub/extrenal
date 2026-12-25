@@ -5,34 +5,50 @@ import CryptoKit
 import Security
 import CommonCrypto
 
-public final class M3SBAPISDKConfig {
+public final class VesperSDKConfig {
 
-    public static var serverURL: String = {
-        if let v = Bundle.main.object(forInfoDictionaryKey: "M3SBAPIServerURL") as? String, !v.isEmpty { return v }
-        return "https://api.m3sbcheats.com"
+    /// Returns a clean HTTPS base URL, or nil when the candidate is missing/unsafe.
+    static func validHTTPSBase(_ raw: String?) -> String? {
+        guard let value = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty,
+              let url = URL(string: value),
+              url.scheme?.lowercased() == "https",
+              let host = url.host, !host.isEmpty,
+              url.user == nil, url.password == nil else { return nil }
+        return value.hasSuffix("/") ? String(value.dropLast()) : value
+    }
+
+    /// Primary server first, backup server second (double server failover).
+    /// Only transport errors, rate limits and 5xx responses fail over; a signed
+    /// answer from either server is never replaced by an unsigned answer.
+    public static var serverURLs: [String] = {
+        var result: [String] = []
+        for key in ["VesperLicenseServerURL", "VesperLicenseServerFallbackURL"] {
+            if let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String,
+               let base = validHTTPSBase(raw), !result.contains(base) {
+                result.append(base)
+            }
+        }
+        return result
     }()
 
     public static var token: String = {
-        Bundle.main.object(forInfoDictionaryKey: "M3SBAPIPackageToken") as? String ?? ""
+        Bundle.main.object(forInfoDictionaryKey: "VesperPackageToken") as? String ?? ""
     }()
 
     public static var hmacSecret: String = {
-        Bundle.main.object(forInfoDictionaryKey: "M3SBAPIHMACSecret") as? String ?? ""
+        Bundle.main.object(forInfoDictionaryKey: "VesperHMACSecret") as? String ?? ""
     }()
 
     public static var heartbeatSeconds: Int = 300
 
-    public static var responsePublicKey: String = {
-        if let v = Bundle.main.object(forInfoDictionaryKey: "M3SBAPIResponsePublicKey") as? String, !v.isEmpty { return v }
-        return "cG9ZnwV1veHFvE-0DilDILO6EHGgH0NS1J-bT3KO9rA"
-    }()
-    public static var responsePublicKeys: [String: String] = [
-        "rs1": responsePublicKey,
-        "rs2": "X8mO8VvlIQRH29NMKBGhZPUbKzcbhjPJrt11UFijWuA"
+    // Response signing keys are pinned in code. Never load trust anchors from Info.plist:
+    // anyone who repackages the IPA controls that file and could swap in their own key.
+    public static let responsePublicKeys: [String: String] = [
+        "rs1": "VB1ox2VDrpHJVweQUpeE6WpT2Jrnof8161WJaMDmN2A"
     ]
 }
 
-public struct M3SBAPILicenseState: Decodable {
+public struct VesperLicenseState: Decodable {
     public let valid: Bool
     public let status: String?
     public let package: String?
@@ -59,7 +75,7 @@ public struct M3SBAPILicenseState: Decodable {
     }
 }
 
-public enum M3SBAPIVerifyError: LocalizedError {
+public enum VesperSDKError: LocalizedError {
     case noCredentials
     case unsignedResponse
     case missingSignature
@@ -77,7 +93,7 @@ public enum M3SBAPIVerifyError: LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .noCredentials:            return "SDK not configured — ask the owner for your token + HMAC secret."
-        case .unsignedResponse:         return "M3SB response signature could not be verified — check API signing/version configuration."
+        case .unsignedResponse:         return "VESPER response signature could not be verified — check API signing/version configuration."
         case .missingSignature:         return "Missing HMAC signature."
         case .badSignature:             return "Invalid HMAC signature — wrong secret."
         case .keyNotFound:              return "License key not found."
@@ -93,7 +109,7 @@ public enum M3SBAPIVerifyError: LocalizedError {
     }
 }
 
-private enum M3SBAPIRuntimeDylibs {
+private enum VesperRuntimeDylibs {
     static func names() -> [String] {
         let trusted = ["/system/library/", "/usr/lib/", "/private/preboot/", "/system/applications/"]
         let appBundle = Bundle.main.bundlePath.lowercased()
@@ -111,8 +127,8 @@ private enum M3SBAPIRuntimeDylibs {
     }
 }
 
-enum M3SBAPIDeviceID {
-    static let service = "com.aponls.deviceid"
+enum VesperDeviceID {
+    static let service = "com.vesper.deviceid"
     static let account = "main"
 
     static var current: String {
@@ -152,10 +168,10 @@ enum M3SBAPIDeviceID {
         ] as CFDictionary, nil)
     }
 
-    static var hash: String { M3SBAPICrypto.sha256(current) }
+    static var hash: String { VesperSDKCrypto.sha256(current) }
 }
 
-enum M3SBAPICrypto {
+enum VesperSDKCrypto {
     static func hmacSha256(_ message: String, secret: String) -> String {
         let key = secret.data(using: .utf8)!
         let messageData = Data(message.utf8)
@@ -181,8 +197,8 @@ enum M3SBAPICrypto {
         let nonce = Data(random).base64EncodedString().replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
         let bodyData = (try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])) ?? Data()
         let bodyHash = SHA256.hash(data: bodyData).map { String(format: "%02x", $0) }.joined()
-        let canonical = ["M3SB-API-SIGNATURE-V3", method.uppercased(), path, now, nonce, bodyHash, token, key, deviceID].joined(separator: "\n")
-        return ["X-M3SB-Signature-Version": "3", "X-M3SB-Timestamp": now, "X-M3SB-Nonce": nonce, "X-M3SB-Body-SHA256": bodyHash, "X-M3SB-Signature": hmacSha256(canonical, secret: secret)]
+        let canonical = ["VESPER-API-SIGNATURE-V3", method.uppercased(), path, now, nonce, bodyHash, token, key, deviceID].joined(separator: "\n")
+        return ["X-Vesper-Signature-Version": "3", "X-Vesper-Timestamp": now, "X-Vesper-Nonce": nonce, "X-Vesper-Body-SHA256": bodyHash, "X-Vesper-Signature": hmacSha256(canonical, secret: secret)]
     }
 
     static let responseFields = ["valid", "status", "license", "device_hash",
@@ -207,23 +223,17 @@ enum M3SBAPICrypto {
     }
 
     static func responseV4Canonical(json: [String: Any], method: String, path: String, bodyHash: String, nonce: String, token: String, key: String, deviceID: String, keyId: String) -> String {
-        ["M3SB-API-RESPONSE-SIGNATURE-V4", keyId, method.uppercased(), path, bodyHash, nonce, token, key, deviceID, canonicalPayload(json)].joined(separator: "\n")
+        ["VESPER-API-RESPONSE-SIGNATURE-V4", keyId, method.uppercased(), path, bodyHash, nonce, token, key, deviceID, canonicalPayload(json)].joined(separator: "\n")
     }
 
     static func verifyResponseV4(json: [String: Any], method: String, path: String, bodyHash: String, nonce: String, token: String, key: String, deviceID: String) -> Bool {
         guard let version = json["response_signature_version"] as? Int, version == 4,
               let keyId = json["response_key_id"] as? String,
-              let configuredKey = M3SBAPISDKConfig.responsePublicKeys[keyId],
+              let configuredKey = VesperSDKConfig.responsePublicKeys[keyId],
               let signature = json["response_signature"] as? String,
               let signatureData = base64URLData(signature),
               let publicKeyData = base64URLData(configuredKey),
-              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData) else { return false }
-        let canonical = responseV4Canonical(json: json, method: method, path: path, bodyHash: bodyHash, nonce: nonce, token: token, key: key, deviceID: deviceID, keyId: keyId)
-        return publicKey.isValidSignature(signatureData, for: Data(canonical.utf8))
-    }
-
-    static func verifyResponseV2(json: [String: Any], key: String, deviceID: String, secret: String) -> Bool {
-        guard let signature = json["sig_v2"] as? String, !signature.isEmpty,
+              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData),
               json["license"] as? String == key,
               json["device_hash"] as? String == sha256(deviceID),
               let rawTimestamp = json["ts"] as? NSNumber,
@@ -231,21 +241,12 @@ enum M3SBAPICrypto {
         var timestamp = rawTimestamp.doubleValue
         if timestamp > 10_000_000_000 { timestamp /= 1000.0 }
         guard abs(Date().timeIntervalSince1970 - timestamp) <= 300 else { return false }
-        return verifyResponse(payload: canonicalPayload(json), signature: signature, secret: secret)
-    }
-
-    static func verifyResponse(payload: String, signature: String, secret: String) -> Bool {
-        guard !signature.isEmpty else { return false }
-        let expected = hmacSha256(payload, secret: secret)
-        let a = Array(expected.utf8), b = Array(signature.utf8)
-        guard a.count == b.count else { return false }
-        var diff: UInt8 = 0
-        for i in 0..<a.count { diff |= a[i] ^ b[i] }
-        return diff == 0
+        let canonical = responseV4Canonical(json: json, method: method, path: path, bodyHash: bodyHash, nonce: nonce, token: token, key: key, deviceID: deviceID, keyId: keyId)
+        return publicKey.isValidSignature(signatureData, for: Data(canonical.utf8))
     }
 }
 
-private func M3SBAPIHardwareModelIdentifier() -> String {
+private func VesperHardwareModelIdentifier() -> String {
     var info = utsname()
     uname(&info)
     let machineSize = MemoryLayout.size(ofValue: info.machine)
@@ -256,65 +257,84 @@ private func M3SBAPIHardwareModelIdentifier() -> String {
     }
 }
 
-public enum M3SBAPILicenseSDK {
+public enum VesperLicenseSDK {
 
     @discardableResult
     public static func verify(licenseKey key: String,
-                              completion: @escaping (Result<M3SBAPILicenseState, M3SBAPIVerifyError>) -> Void) -> URLSessionTask?
+                              completion: @escaping (Result<VesperLicenseState, VesperSDKError>) -> Void) -> URLSessionTask?
     {
-        guard !M3SBAPISDKConfig.token.isEmpty, !M3SBAPISDKConfig.hmacSecret.isEmpty else {
+        guard !VesperSDKConfig.token.isEmpty, !VesperSDKConfig.hmacSecret.isEmpty else {
             completion(.failure(.noCredentials)); return nil
         }
-        let deviceID = M3SBAPIDeviceID.current
+        let urls = VesperSDKConfig.serverURLs
+        guard !urls.isEmpty else {
+            completion(.failure(.network("license server is not configured"))); return nil
+        }
+        return attemptVerify(key: key, urls: urls, urlIndex: 0, completion: completion)
+    }
 
+    private static func attemptVerify(key: String, urls: [String], urlIndex: Int,
+                                      completion: @escaping (Result<VesperLicenseState, VesperSDKError>) -> Void) -> URLSessionTask?
+    {
+        let deviceID = VesperDeviceID.current
+        let dylibs = VesperRuntimeDylibs.names()
         let body: [String: Any] = [
-            "token": M3SBAPISDKConfig.token,
+            "token": VesperSDKConfig.token,
             "key": key,
             "device_id": deviceID,
-            "udid": M3SBAPIDeviceID.hash,
+            "udid": VesperDeviceID.hash,
             "device_name": UIDevice.current.name,
             "system_info": "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
             "os_info": UIDevice.current.systemVersion,
-            "model_identifier": M3SBAPIHardwareModelIdentifier(),
-            "dylibs": String(M3SBAPIRuntimeDylibs.names().count),
-            "dylib_names": M3SBAPIRuntimeDylibs.names(),
+            "model_identifier": VesperHardwareModelIdentifier(),
+            "dylibs": String(dylibs.count),
+            "dylib_names": dylibs,
         ]
-
-        guard let url = URL(string: M3SBAPISDKConfig.serverURL + "/api/sdk/verify") else {
-            completion(.failure(.network("bad url"))); return nil
+        let path = "/api/sdk/verify"
+        guard let url = URL(string: urls[urlIndex] + path) else {
+            return advanceVerify(key: key, urls: urls, nextIndex: urlIndex + 1, error: .network("bad url"), completion: completion)
         }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("M3SB API/3.0 (iOS)", forHTTPHeaderField: "X-M3SB-Client")
-        for (name, value) in M3SBAPICrypto.v3Headers(method: "POST", path: "/api/sdk/verify", body: body, token: M3SBAPISDKConfig.token, key: key, deviceID: deviceID, secret: M3SBAPISDKConfig.hmacSecret) { req.setValue(value, forHTTPHeaderField: name) }
+        req.setValue("VESPER API/3.0 (iOS)", forHTTPHeaderField: "X-Vesper-Client")
+        let headers = VesperSDKCrypto.v3Headers(method: "POST", path: path, body: body, token: VesperSDKConfig.token, key: key, deviceID: deviceID, secret: VesperSDKConfig.hmacSecret)
+        for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
         req.timeoutInterval = 20
+        let bodyHash = req.value(forHTTPHeaderField: "X-Vesper-Body-SHA256") ?? ""
+        let nonce = req.value(forHTTPHeaderField: "X-Vesper-Nonce") ?? ""
 
-        let task = URLSession.shared.dataTask(with: req) { data, _, err in
-            if let err = err { completion(.failure(.network(err.localizedDescription))); return }
+        let task = URLSession.shared.dataTask(with: req) { data, response, err in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let failoverEligible = err != nil || response == nil || status >= 500 || status == 429 || status == 408
+            if let err = err {
+                _ = advanceVerify(key: key, urls: urls, nextIndex: urlIndex + 1, error: .network(err.localizedDescription), completion: completion)
+                return
+            }
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                completion(.failure(.network("empty response"))); return
+                _ = advanceVerify(key: key, urls: urls, nextIndex: urlIndex + 1, error: .network("empty response"), completion: completion)
+                return
             }
-            let state = M3SBAPILicenseSDK.decode(json)
+            let state = VesperLicenseSDK.decode(json)
 
-            let trustedV4 = M3SBAPICrypto.verifyResponseV4(json: json,
-                                                           method: "POST",
-                                                           path: "/api/sdk/verify",
-                                                           bodyHash: req.value(forHTTPHeaderField: "X-M3SB-Body-SHA256") ?? "",
-                                                           nonce: req.value(forHTTPHeaderField: "X-M3SB-Nonce") ?? "",
-                                                           token: M3SBAPISDKConfig.token,
-                                                           key: key,
-                                                           deviceID: deviceID)
-            let trustedV2 = M3SBAPICrypto.verifyResponseV2(
-                json: json,
-                key: key,
-                deviceID: deviceID,
-                secret: M3SBAPISDKConfig.hmacSecret
-            )
-            guard trustedV4 || trustedV2 else {
-                completion(.failure(.unsignedResponse)); return
+            // Only asymmetric Signature V4 responses are trusted. The HMAC secret
+            // ships inside the app and must never be a licence trust anchor.
+            guard VesperSDKCrypto.verifyResponseV4(json: json,
+                                                    method: "POST",
+                                                    path: path,
+                                                    bodyHash: bodyHash,
+                                                    nonce: nonce,
+                                                    token: VesperSDKConfig.token,
+                                                    key: key,
+                                                    deviceID: deviceID) else {
+                if failoverEligible {
+                    _ = advanceVerify(key: key, urls: urls, nextIndex: urlIndex + 1, error: .unsignedResponse, completion: completion)
+                } else {
+                    completion(.failure(.unsignedResponse))
+                }
+                return
             }
             completion(.success(state))
         }
@@ -323,38 +343,72 @@ public enum M3SBAPILicenseSDK {
     }
 
     @discardableResult
+    private static func advanceVerify(key: String, urls: [String], nextIndex: Int, error: VesperSDKError,
+                                      completion: @escaping (Result<VesperLicenseState, VesperSDKError>) -> Void) -> URLSessionTask? {
+        guard nextIndex < urls.count else {
+            completion(.failure(error)); return nil
+        }
+        return attemptVerify(key: key, urls: urls, urlIndex: nextIndex, completion: completion)
+    }
+
+    @discardableResult
     public static func check(licenseKey key: String,
                              completion: @escaping (Bool) -> Void) -> URLSessionTask?
     {
-        let deviceID = M3SBAPIDeviceID.current
+        guard !VesperSDKConfig.token.isEmpty, !VesperSDKConfig.hmacSecret.isEmpty else {
+            completion(false); return nil
+        }
+        let urls = VesperSDKConfig.serverURLs
+        guard !urls.isEmpty else { completion(false); return nil }
+        return attemptCheck(key: key, urls: urls, urlIndex: 0, completion: completion)
+    }
+
+    private static func attemptCheck(key: String, urls: [String], urlIndex: Int,
+                                     completion: @escaping (Bool) -> Void) -> URLSessionTask?
+    {
+        let deviceID = VesperDeviceID.current
+        let dylibs = VesperRuntimeDylibs.names()
         let body: [String: Any] = [
-            "token": M3SBAPISDKConfig.token,
+            "token": VesperSDKConfig.token,
             "key": key,
             "device_id": deviceID,
-            "dylibs": String(M3SBAPIRuntimeDylibs.names().count),
-            "dylib_names": M3SBAPIRuntimeDylibs.names(),
+            "dylibs": String(dylibs.count),
+            "dylib_names": dylibs,
         ]
-        guard let url = URL(string: M3SBAPISDKConfig.serverURL + "/api/sdk/check") else { return nil }
+        let path = "/api/sdk/check"
+        guard let url = URL(string: urls[urlIndex] + path) else {
+            return advanceCheck(key: key, urls: urls, nextIndex: urlIndex + 1, completion: completion)
+        }
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        for (name, value) in M3SBAPICrypto.v3Headers(method: "POST", path: "/api/sdk/check", body: body, token: M3SBAPISDKConfig.token, key: key, deviceID: deviceID, secret: M3SBAPISDKConfig.hmacSecret) { req.setValue(value, forHTTPHeaderField: name) }
+        req.setValue("VESPER API/3.0 (iOS)", forHTTPHeaderField: "X-Vesper-Client")
+        let headers = VesperSDKCrypto.v3Headers(method: "POST", path: path, body: body, token: VesperSDKConfig.token, key: key, deviceID: deviceID, secret: VesperSDKConfig.hmacSecret)
+        for (name, value) in headers { req.setValue(value, forHTTPHeaderField: name) }
         req.httpBody = try? JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
-        let task = URLSession.shared.dataTask(with: req) { data, _, _ in
+        req.timeoutInterval = 15
+        let bodyHash = req.value(forHTTPHeaderField: "X-Vesper-Body-SHA256") ?? ""
+        let nonce = req.value(forHTTPHeaderField: "X-Vesper-Nonce") ?? ""
+        let task = URLSession.shared.dataTask(with: req) { data, response, err in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if err != nil || response == nil || !(200..<300).contains(status) {
+                _ = advanceCheck(key: key, urls: urls, nextIndex: urlIndex + 1, completion: completion)
+                return
+            }
             guard let data = data,
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                completion(false); return
+                _ = advanceCheck(key: key, urls: urls, nextIndex: urlIndex + 1, completion: completion)
+                return
             }
             guard json["valid"] as? Bool == true else { completion(false); return }
-
-            guard M3SBAPICrypto.verifyResponseV4(json: json,
-                                                  method: "POST",
-                                                  path: "/api/sdk/check",
-                                                  bodyHash: req.value(forHTTPHeaderField: "X-M3SB-Body-SHA256") ?? "",
-                                                  nonce: req.value(forHTTPHeaderField: "X-M3SB-Nonce") ?? "",
-                                                  token: M3SBAPISDKConfig.token,
-                                                  key: key,
-                                                  deviceID: deviceID) else {
+            guard VesperSDKCrypto.verifyResponseV4(json: json,
+                                                    method: "POST",
+                                                    path: path,
+                                                    bodyHash: bodyHash,
+                                                    nonce: nonce,
+                                                    token: VesperSDKConfig.token,
+                                                    key: key,
+                                                    deviceID: deviceID) else {
                 completion(false); return
             }
             completion(true)
@@ -363,9 +417,16 @@ public enum M3SBAPILicenseSDK {
         return task
     }
 
-    static func decode(_ json: [String: Any]) -> M3SBAPILicenseState {
+    @discardableResult
+    private static func advanceCheck(key: String, urls: [String], nextIndex: Int,
+                                     completion: @escaping (Bool) -> Void) -> URLSessionTask? {
+        guard nextIndex < urls.count else { completion(false); return nil }
+        return attemptCheck(key: key, urls: urls, urlIndex: nextIndex, completion: completion)
+    }
+
+    static func decode(_ json: [String: Any]) -> VesperLicenseState {
         let s = { (k: String) -> String? in json[k] as? String }
-        return M3SBAPILicenseState(
+        return VesperLicenseState(
             valid: json["valid"] as? Bool ?? false,
             status: s("status"),
             package: s("package"),
@@ -387,8 +448,8 @@ public enum M3SBAPILicenseSDK {
     }
 }
 
-@objc(M3SBAPISDKResult)
-public final class M3SBAPISDKResult: NSObject {
+@objc(VesperSDKResult)
+public final class VesperSDKResult: NSObject {
     @objc public let valid: Bool
     @objc public let status: String?
     @objc public let packageName: String?
@@ -401,7 +462,7 @@ public final class M3SBAPISDKResult: NSObject {
     @objc public let message: String?
     @objc public var isActive: Bool { valid && status != "expired" && status != "banned" }
 
-    init(_ state: M3SBAPILicenseState) {
+    init(_ state: VesperLicenseState) {
         valid = state.valid
         status = state.status
         packageName = state.package
@@ -415,30 +476,32 @@ public final class M3SBAPISDKResult: NSObject {
     }
 }
 
-@objc(M3SBAPISDKBridge)
-public final class M3SBAPISDKBridge: NSObject {
+@objc(VesperSDKBridge)
+public final class VesperSDKBridge: NSObject {
     @objc public static func configure(withToken token: String, hmacSecret secret: String) {
-        M3SBAPISDKConfig.token = token
-        M3SBAPISDKConfig.hmacSecret = secret
+        VesperSDKConfig.token = token
+        VesperSDKConfig.hmacSecret = secret
     }
 
     @objc public static func configure(withToken token: String, hmacSecret secret: String, serverURL url: String) {
         configure(withToken: token, hmacSecret: secret)
-        M3SBAPISDKConfig.serverURL = url
+        if let base = VesperSDKConfig.validHTTPSBase(url) {
+            VesperSDKConfig.serverURLs = [base]
+        }
     }
 
-    @objc public static func verify(withLicenseKey key: String, completion: @escaping (M3SBAPISDKResult?, Error?) -> Void) -> URLSessionTask? {
-        M3SBAPILicenseSDK.verify(licenseKey: key) { result in
+    @objc public static func verify(withLicenseKey key: String, completion: @escaping (VesperSDKResult?, Error?) -> Void) -> URLSessionTask? {
+        VesperLicenseSDK.verify(licenseKey: key) { result in
             switch result {
-            case .success(let s): completion(M3SBAPISDKResult(s), nil)
+            case .success(let s): completion(VesperSDKResult(s), nil)
             case .failure(let e): completion(nil, e as Error)
             }
         }
     }
 
     @objc public static func check(withLicenseKey key: String, completion: @escaping (Bool) -> Void) -> URLSessionTask? {
-        M3SBAPILicenseSDK.check(licenseKey: key, completion: completion)
+        VesperLicenseSDK.check(licenseKey: key, completion: completion)
     }
 
-    @objc public static func deviceIDHash() -> String { M3SBAPIDeviceID.hash }
+    @objc public static func deviceIDHash() -> String { VesperDeviceID.hash }
 }

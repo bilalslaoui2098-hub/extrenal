@@ -23,12 +23,12 @@ jobs:
       - name: Build
         env:
           scheme: ${{ 'default' }}
-          M3SB_PACKAGE_TOKEN: ${{ secrets.M3SB_PACKAGE_TOKEN }}
-          M3SB_HMAC_SECRET: ${{ secrets.M3SB_HMAC_SECRET }}
+          VESPER_PACKAGE_TOKEN: ${{ secrets.VESPER_PACKAGE_TOKEN }}
+          VESPER_HMAC_SECRET: ${{ secrets.VESPER_HMAC_SECRET }}
         run: |
-          test -n "$M3SB_PACKAGE_TOKEN" || { echo "M3SB_PACKAGE_TOKEN is missing" >&2; exit 1; }
-          test -n "$M3SB_HMAC_SECRET" || { echo "M3SB_HMAC_SECRET is missing" >&2; exit 1; }
+          test -n "$VESPER_PACKAGE_TOKEN" || { echo "VESPER_PACKAGE_TOKEN is missing" >&2; exit 1; }
+          test -n "$VESPER_HMAC_SECRET" || { echo "VESPER_HMAC_SECRET is missing" >&2; exit 1; }
           if [ $scheme = default ]; then scheme=$(cat default); fi
           if [ "`ls -A | grep -i \\.xcworkspace\$`" ]; then filetype_parameter="workspace" && file_to_build="`ls -A | grep -i \\.xcworkspace\$`"; else filetype_parameter="project" && file_to_build="`ls -A | grep -i \\.xcodeproj\$`"; fi
           file_to_build=`echo $file_to_build | awk '{$1=$1;print}'`
-          xcodebuild clean build analyze -scheme "$scheme" -"$filetype_parameter" "$file_to_build" M3SB_PACKAGE_TOKEN="$M3SB_PACKAGE_TOKEN" M3SB_HMAC_SECRET="$M3SB_HMAC_SECRET" | xcpretty && exit ${PIPESTATUS[0]}
+          xcodebuild clean build analyze -scheme "$scheme" -"$filetype_parameter" "$file_to_build" VESPER_PACKAGE_TOKEN="$VESPER_PACKAGE_TOKEN" VESPER_HMAC_SECRET="$VESPER_HMAC_SECRET" | xcpretty && exit ${PIPESTATUS[0]}

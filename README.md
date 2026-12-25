@@ -1,35 +1,63 @@
 # VESPER
 
-هذا هو المشروع الكامل المرسل في أرشيف MediaFire، ويحتوي على مشروع Xcode الأصلي والواجهات والخدمات والأصول.
+هذا هو المشروع الكامل لتطبيق VESPER: مشروع Xcode، واجهة التطبيق، خادم الترخيص (VESPER License API)، لوحة الإدارة، خادم المحتوى VesperDash، وSDK.
 
 ## البنية
 
 - `ThreeOneOSFive/views`: واجهات التطبيق ونظام التصميم.
-- `ThreeOneOSFive/helpers`: خدمات الملفات والمشاريع والتفعيل والمزامنة.
+- `ThreeOneOSFive/helpers`: خدمات الملفات والمشاريع والتفعيل والمزامنة والأمان (`VesperLicenseSDK.swift`, `LicenseManager.swift`, `VesperSecurity.swift`).
 - `ThreeOneOSFive/Assets.xcassets`: الأيقونات والصور والخلفيات.
 - `ThreeOneOSFive/Patches`: حزم patch المحلية.
 - `ThreeOneOSFive/exploit` و`ThreeOneOSFive/kexploit`: ملفات الدعم الأصلية للمشروع.
 - `ThreeOneOSFive.xcodeproj`: مشروع Xcode.
+- `license-api/`: VESPER License API (Flask + SQLite + توقيع Ed25519) مع لوحة إدارة داكنة وشرح النشر في `license-api/DEPLOY.md`.
+- `sdk/`: نسخة مستقلة من `VesperLicenseSDK.swift` مع شرح الدمج في `sdk/README.md`.
+- `vesperdash/`: خادم المحتوى (catalog + patch sessions) الذي يستعمله التطبيق.
 - `build_unsigned.sh`: بناء IPA غير موقّع على macOS.
 
-## أمان التفعيل
+## التفعيل والأمان
 
-الترخيص يتفحصه `M3SBAPILicenseSDK.verify` مباشرةً مع M3SB. بعد نجاحه، يطلب التطبيق بشكل منفصل وغير مانع جلسة VesperDash قصيرة العمر عبر `/api/client/session/sign` و`/bridge` حتى يقرأ كتالوج patches وينزل الحزم من السيرفر. فشل جلسة المحتوى ما كيلغيش التفعيل، لكنه كيخلي patches غير متاحة حتى ينجح الاتصال. يتطلب ذلك أن إعدادات M3SB في البناء وإعدادات الخادم متوافقة.
+- التطبيق يتحقق من الترخيص مباشرة مع **VESPER License API** عبر `VesperLicenseSDK.verify`، والرد مقبول فقط إذا كان موقّعاً بـEd25519 (Signature V4) ومربوطاً بالترخيص والجهاز والطلب. المفتاح العام مثبّت داخل التطبيق وليس في `Info.plist`.
+- **Double server**: التطبيق يقرأ `VesperLicenseServerURL` ثم `VesperLicenseServerFallbackURL`. ينتقل للسيرفر الثاني فقط عند خطأ شبكة أو 5xx/429/408؛ ولا يقبل أبداً رداً غير موقّع.
+- **Anti-crack** (`VesperSecurity.swift` + `LicenseManager.swift`):
+  - Anti-debug: `PT_DENY_ATTACH`، فحص `P_TRACED`، فحص اسم العملية الأب (debugserver / lldb / IDA / Frida / gdb / cycript)، ومتغيرات `DYLD_*`.
+  - Anti-proxy: فحص إعدادات proxy في النظام (`CFNetworkCopySystemProxySettings`) ومتغيرات `HTTP_PROXY` / `HTTPS_PROXY` / `ALL_PROXY`.
+  - Anti-IDA / Anti-Frida / Anti-Cycript / Anti-SSL-Kill-Switch: فحص الصور المحمّلة (`_dyld_image_name`) والملفات المشبوهة (frida-server, cycript, libfrida-gadget, debugserver...).
+  - **Dead man switch**: عند كشف crack/debug/proxy/instrumentation، يمسح `LicenseManager` كل بيانات التفعيل من Keychain، يكتب قفل أمان دائم، ويوقف التفعيل حتى إعادة تثبيت التطبيق. الفحص يتكرر كل 1.5 ثانية وبعد كل عملية تحقق.
+- **Anti-clone**: الترخيص المحفوظ مربوط بهوية التطبيق (bundle id + executable + version + build).
+- بعد نجاح التحقق المباشر، يطلب التطبيق جلسة محتوى قصيرة العمر من VesperDash عبر `/api/client/session/sign` و`/bridge`. فشل جلسة المحتوى لا يلغي التفعيل لكنه يمنع تحميل patches عن بعد.
 
-**مصدر patches:** ملفات `.3105` ما مضمّناش فـIPA؛ كتجي من VesperDash عند الحاجة. إذا ما بانوش، تأكد أن السيرفر خدام وأن إعداد HMAC اللي كيتحقق به السيرفر من رد M3SB هو نفس إعداد البناء، ثم أعد فتح التطبيق باش يتجدد `client_session`.
-
-**تنبيه أمني مهم:** القيم المضمّنة داخل IPA، بما فيها Package Token وHMAC Secret، قابلة للاستخراج من التطبيق؛ لا توجد طريقة لتخزين سرّ ثابت بأمان كامل داخل تطبيق موزع. تحفظ القيم في GitHub Actions Secrets ولا تكتبها في المستودع أو السجلات. القيم الموجودة في الملفات المرفقة لا تُستخدم هنا ويجب تدويرها قبل الإصدار.
+**تنبيه أمني:** أي قيم مضمّنة داخل IPA (Package Token وHMAC Secret) قابلة للاستخراج من طرف متمكّن. لا تكتبها في المستودع أو السجلات؛ استعمل GitHub Actions Secrets / المتغيرات وبدّلها إذا تسربت.
 
 ## البناء
 
-يتطلب بناء IPA جهاز macOS مع Xcode. يتطلب `build_unsigned.sh` المتغيرين `M3SB_PACKAGE_TOKEN` و`M3SB_HMAC_SECRET` في بيئة البناء؛ لا يطبع السكربت القيم. شغّل:
+يتطلب بناء IPA جهاز macOS مع Xcode. يحتاج `build_unsigned.sh` إلى:
+
+- `VESPER_PACKAGE_TOKEN` (GitHub Actions secret) — من لوحة `license-api` عند إنشاء package.
+- `VESPER_HMAC_SECRET` (GitHub Actions secret) — مع الـpackage.
+- `VESPER_LICENSE_URL` (GitHub Actions variable) — رابط HTTPS للـVESPER License API، مثال `https://license.yourdomain.com`.
+- `VESPER_LICENSE_URL_FALLBACK` (اختياري) — رابط HTTPS للسيرفر الثاني (double server).
 
 ```bash
 ./build_unsigned.sh
 ```
 
-أو استخدم GitHub Actions عبر `.github/workflows/build.yml` بعد ضبط `M3SB_PACKAGE_TOKEN` و`M3SB_HMAC_SECRET` كـGitHub Actions secrets. يحقن السكربت القيم في إعداد SDK داخل التطبيق من دون طباعتها، وينتج `VESPER-Build-49-unsigned.ipa`؛ تذكّر أن الحقن وقت البناء لا يمنع استخراجها من IPA.
+أو استخدم GitHub Actions عبر `.github/workflows/build.yml` بعد ضبط `VESPER_PACKAGE_TOKEN` و`VESPER_HMAC_SECRET` كـsecrets و`VESPER_LICENSE_URL` (و`VESPER_LICENSE_URL_FALLBACK` اختيارياً) كـvariables. يحقن السكربت القيم في `Info.plist` (`VesperLicenseServerURL`, `VesperLicenseServerFallbackURL`, `VesperPackageToken`, `VesperHMACSecret`) من دون طباعتها، وينتج `VESPER-Build-49-unsigned.ipa`.
 
-يبقى ملف executable باسم `@rybkx` بحشو 400 MiB يُضاف أثناء البناء قبل ملحق الموارد؛ لا يُقص أو يُستبدل. التحسينات لتقليل IPA تقتصر على الأصول والموارد الأخرى.
+## License API / SDK / تصدير المفاتيح
 
-في Build 49، تُحفظ الحزم المستوردة ومساحات عملها داخل `Library/Application Support/.7c91e4a2/.p` و`.w` بحماية ملفات iOS، وتُنقل النسخ القديمة تلقائيًا. أما الحزم البعيدة، فتُنزل عند أول ضغط على `INJECT`، ويُتحقق من SHA-256 ثم تُحفظ جميعها داخل **ملف cache واحد مشفّر بـAES-GCM** في `.7c91e4a2/.v/.cache` بمفتاح محفوظ في Keychain؛ ولا يبقى أي ملف `.3105` منفصل بعد انتهاء التنزيل. عند Inject لاحقًا تُقرأ الحزمة من هذا المخزن وتُفك للذاكرة، ويُعاد تنزيلها فقط إذا تغيّر SHA-256 أو لم يعد الملف موجودًا. هذا بديل آمن عن تعديل executable الموقّع، والذي لا يسمح به iOS بعد التثبيت. لا يمنع هذا المخزن استخراج البيانات على جهاز مكسور الحماية أو بعد سرقة مفتاح Keychain. عنوان M3SB ومسار SDK ظاهرين في التطبيق؛ الأمان هنا يعتمد على التحقق من توقيع الطلب والتحقق المشفر من الاستجابة، وليس على إخفاء الرابط. زر `INJECT` صغير مستطيل بزوايا دائرية وخطه مثل أسماء الوظائف، بلا أيقونة تنزيل أو شريط `INJECT STATUS`؛ وعند OFF يظهر `RESTORING…` مع مسح ضوئي ناعم في الخلفية. يحتفظ التطبيق بنسخة الاستعادة الضرورية حتى OFF.
+- API: راجع `license-api/README.md` و`license-api/DEPLOY.md`. يخدم اللوحة على `/` و`/admin`، ويوفر `/api/admin/licenses/export` لتصدير المفاتيح إلى ملف `.txt`.
+- اللوحة: زر **Export .txt** في تبويب Licenses يصدّر المفاتيح المفلترة (package/status/search)، ونافذة إنشاء المفاتيح فيها **Download TXT**.
+- SDK: راجع `sdk/README.md`. النسخة الأصلية داخل التطبيق في `ThreeOneOSFive/helpers/VesperLicenseSDK.swift`.
+- بروتوكول الطلب: ترويسات `X-Vesper-Signature-Version: 3`, `X-Vesper-Timestamp`, `X-Vesper-Nonce`, `X-Vesper-Body-SHA256`, `X-Vesper-Signature` مع canonical `VESPER-API-SIGNATURE-V3`.
+- بروتوكول الرد: توقيع Ed25519 canonical `VESPER-API-RESPONSE-SIGNATURE-V4` مع `response_signature_version: 4`.
+
+## VesperDash (خادم المحتوى)
+
+راجع `vesperdash/README.md`. إعداداته في `/etc/vesperdash.env`:
+`VESPERDASH_LICENSE_API_URL`, `VESPERDASH_PACKAGE_TOKEN`, `VESPERDASH_HMAC_SECRET`, و`VESPERDASH_PACKAGE_PASSWORDS`.
+
+## ملاحظات
+
+- أرشيف الـSDK القديم (M3SB) تحيّد من المشروع. المشروع كامل دابا كيستعمل VESPER License API و`VesperLicenseSDK.swift`.
+- `design-backups/` = نسخ تصميم قديمة غير مستعملة، ويمكن حذفها إذا أردت.

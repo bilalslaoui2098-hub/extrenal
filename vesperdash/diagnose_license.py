@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Safely classify M3SB verification failures without printing credentials or raw bodies."""
+"""Safely classify VESPER License API verification failures without printing credentials or raw bodies."""
 
 import io
 import json
@@ -13,9 +13,9 @@ from pathlib import Path
 ENV_FILE = Path("/etc/vesperdash.env")
 SERVER_DIR = Path("/opt/vesperdash/app")
 WANTED = {
-    "VESPERDASH_M3SB_API_BASE_URL",
-    "VESPERDASH_M3SB_PACKAGE_TOKEN",
-    "VESPERDASH_M3SB_HMAC_SECRET",
+    "VESPERDASH_LICENSE_API_URL",
+    "VESPERDASH_PACKAGE_TOKEN",
+    "VESPERDASH_HMAC_SECRET",
 }
 
 
@@ -94,7 +94,7 @@ def main():
 
     server.urllib.request.urlopen = inspected_urlopen
     try:
-        result = server._verify_license_with_m3sb(
+        result = server._verify_license_with_vesper(
             "DIAGNOSTIC-INVALID-KEY-000000000000",
             "00000000-0000-4000-8000-000000000001",
             {"dylibs": 0, "device_name": "diagnostic", "system_info": "iOS", "os_info": "iOS"},

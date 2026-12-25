@@ -21,8 +21,9 @@ os.environ["VESPERDASH_PACKAGE_PASSWORDS"] = json.dumps([
     "test-package-password-00000001",
     "test-package-password-00000002",
 ])
-os.environ["M3SB_PACKAGE_TOKEN"] = "test-server-only-package-token"
-os.environ["M3SB_HMAC_SECRET"] = "test-server-only-hmac-secret"
+os.environ["VESPER_PACKAGE_TOKEN"] = "test-server-only-package-token"
+os.environ["VESPER_HMAC_SECRET"] = "test-server-only-hmac-secret"
+os.environ["VESPER_LICENSE_URL"] = "https://license.example.test"
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import server  # noqa: E402
 
@@ -47,7 +48,7 @@ def signed_license(key, device_id, valid=True, status=None):
     )
     canonical = "&".join(f"{field}={server._signature_value(payload.get(field))}" for field in fields)
     payload["sig_v2"] = hmac.new(
-        server.M3SB_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256
+        server.VESPER_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256
     ).hexdigest()
     payload["telegram_username"] = "@VesperSupport"
     payload["message"] = "active"
@@ -59,16 +60,19 @@ class ClientSessionSecurityTests(unittest.TestCase):
         shutil.rmtree(TEST_ROOT / "data", ignore_errors=True)
         shutil.rmtree(Path(server.DATA), ignore_errors=True)
         server._DB_INITIALIZED.clear()
-        secret_patcher = patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret")
+        secret_patcher = patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret")
         secret_patcher.start()
         self.addCleanup(secret_patcher.stop)
+        url_patcher = patch.object(server, "VESPER_LICENSE_URL", "https://license.example.test")
+        url_patcher.start()
+        self.addCleanup(url_patcher.stop)
         self.client = server.app.test_client()
         self.key = "TEST-LICENSE-KEY-1234"
         self.device_id = "00000000-0000-4000-8000-000000000001"
 
     def _post_bridge(self, payload, server_result=None):
         """Obtain a real short-lived signing ticket then submit signed provider proof."""
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"):
+        with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"):
             ticket_response = self.client.post("/api/client/session/sign", json={"key": payload.get("key", self.key), "device_id": payload.get("device_id", self.device_id)})
         ticket_data = ticket_response.get_json()
         ticket = ticket_data["ticket"]
@@ -101,7 +105,7 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
     def test_bridge_uses_signed_provider_proof_without_server_provider_call(self):
         proof = signed_license(self.key, self.device_id)
-        with patch.object(server, "_verify_license_with_m3sb", side_effect=AssertionError("VPS must not call provider")):
+        with patch.object(server, "_verify_license_with_vesper", side_effect=AssertionError("VPS must not call provider")):
             response = self._post_bridge({"key": self.key, "device_id": self.device_id}, server_result=proof)
         self.assertEqual(response.status_code, 200)
 
@@ -114,7 +118,7 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.assertEqual(second.get_json()["status"], "proof_replayed")
 
     def test_signing_endpoint_rate_limits_and_returns_no_secret(self):
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"), patch.object(server, "ACTIVATION_RATE_LIMITS", {"ip": 1, "license": 1, "device": 1}):
+        with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"), patch.object(server, "ACTIVATION_RATE_LIMITS", {"ip": 1, "license": 1, "device": 1}):
             first = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id})
             second = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id})
         self.assertEqual(first.status_code, 200)
@@ -195,7 +199,7 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
     def test_bridge_reports_hmac_secret_mismatch_without_exposing_proof(self):
         provider_result = signed_license(self.key, self.device_id)
-        with patch.object(server, "M3SB_HMAC_SECRET", "different-test-secret"):
+        with patch.object(server, "VESPER_HMAC_SECRET", "different-test-secret"):
             response = self._post_bridge(
                 {"key": self.key, "device_id": self.device_id},
                 server_result=provider_result,
@@ -207,9 +211,9 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
     def test_bridge_is_disabled_without_server_hmac_secret(self):
         provider_result = signed_license(self.key, self.device_id)
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"):
+        with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"):
             ticket = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id}).get_json()["ticket"]
-        with patch.object(server, "M3SB_HMAC_SECRET", ""):
+        with patch.object(server, "VESPER_HMAC_SECRET", ""):
             response = self.client.post("/api/client/session/bridge", json={"key": self.key, "device_id": self.device_id, "ticket": ticket, "provider_result": provider_result})
         self.assertEqual(response.status_code, 503)
         self.assertNotIn("client_session", response.get_json())
@@ -250,14 +254,14 @@ class ClientSessionSecurityTests(unittest.TestCase):
 
         def fake_urlopen(req, timeout):
             captured["nonce"] = next(
-                value for name, value in req.header_items() if name.lower() == "x-m3sb-nonce"
+                value for name, value in req.header_items() if name.lower() == "x-vesper-nonce"
             )
             return io.BytesIO(b'{"valid":false,"status":"invalid"}')
 
-        with patch.object(server, "M3SB_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(
-            server, "M3SB_HMAC_SECRET", "test-server-only-hmac-secret"
+        with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(
+            server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"
         ), patch.object(server.urllib.request, "urlopen", side_effect=fake_urlopen):
-            result = server._verify_license_with_m3sb(self.key, self.device_id, {})
+            result = server._verify_license_with_vesper(self.key, self.device_id, {})
         self.assertFalse(result["valid"])
         self.assertRegex(captured["nonce"], r"^[0-9A-F]{32}$")
         self.assertEqual(uuid.UUID(captured["nonce"]).version, 4)

@@ -15,24 +15,28 @@ final class LicenseManager: ObservableObject {
     @Published private(set) var clientSessionRevision = 0
     @Published private(set) var message: String?
     @Published private(set) var contactOwner: String?
+    @Published private(set) var securityLocked = false
 
-    private let service = "com.m3sb.external-ios.activation"
+    private let service = "com.vesper.external-ios.activation"
     private let keyAccount = "license-key"
     private let clientSessionAccount = "vesperdash-client-session"
     private let expirationAccount = "license-expiration"
     private let expiryKnownAccount = "license-expiry-known"
     private let expiryPresentAccount = "license-expiry-present"
     private let lastCheckAccount = "license-last-check-expiry-v2"
-    private let legacyDeviceService = "com.m3sb.api.instance.v1"
+    private let legacyDeviceService = "com.vesper.api.instance.v1"
     private let legacyDeviceAccount = "default"
     private var lastAttemptAt: Date?
     private var silentCheckWorkItem: DispatchWorkItem?
     private var silentCheckID: UUID?
     private var activeVerificationID: UUID?
     private var activeContentSessionID: UUID?
+    private var integrityTimer: Timer?
 
     init() {
-        isActive = string(for: keyAccount) != nil
+        // Never trust a stored key before the server verifies it again.
+        isActive = false
+        securityLocked = string(for: VesperSecurity.securityLockAccount) != nil
         hasExpiryInformation = string(for: expiryKnownAccount) == "true"
         expiryDateWasProvided = string(for: expiryPresentAccount) == "true"
         if let value = string(for: expirationAccount), let timestamp = Double(value) {
@@ -44,6 +48,61 @@ final class LicenseManager: ObservableObject {
         if string(for: clientSessionAccount) != nil { clientSessionRevision = 1 }
         isLoadingScreen = false
         enforceInstallBinding()
+        if securityLocked {
+            isActive = false
+            message = "Security lock active — reinstall the app"
+        } else if let reason = VesperSecurity.integrityViolation() {
+            triggerDeadManSwitch(reason: reason)
+        }
+        startIntegrityWatch()
+    }
+
+    // MARK: - Runtime integrity & dead man switch
+
+    private func startIntegrityWatch() {
+        integrityTimer?.invalidate()
+        let timer = Timer(timeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.enforceRuntimeIntegrity()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        integrityTimer = timer
+    }
+
+    private func enforceRuntimeIntegrity() {
+        guard !securityLocked else { return }
+        if let reason = VesperSecurity.integrityViolation() {
+            triggerDeadManSwitch(reason: reason)
+        }
+    }
+
+    /// Dead man switch: after a crack/debug/proxy/instrumentation detection all
+    /// activation material is destroyed and activation stays disabled.
+    func triggerDeadManSwitch(reason: String) {
+        securityLocked = true
+        save(reason, for: VesperSecurity.securityLockAccount)
+        cancelPendingSilentCheck()
+        activeVerificationID = nil
+        activeContentSessionID = nil
+        isBusy = false
+        isLoadingScreen = false
+        delete(keyAccount)
+        delete(clientSessionAccount)
+        delete(expirationAccount)
+        delete(expiryKnownAccount)
+        delete(expiryPresentAccount)
+        delete(lastCheckAccount)
+        delete(VesperSecurity.bindingAccount)
+        expirationDate = nil
+        hasExpiryInformation = false
+        expiryDateWasProvided = false
+        lastCheckAttemptAt = nil
+        contactOwner = nil
+        clientSessionRevision += 1
+        isActive = false
+        message = "Security lock active — reinstall the app"
+        log("security: dead man switch triggered (\(reason))")
     }
 
     /// A stored license is valid only for the app identity that activated it.
@@ -79,6 +138,12 @@ final class LicenseManager: ObservableObject {
     func clientSessionToken() -> String? { string(for: clientSessionAccount) }
 
     func beginLaunchSession() {
+        guard !securityLocked else {
+            isActive = false
+            isLoadingScreen = false
+            message = "Security lock active — reinstall the app"
+            return
+        }
         guard !isBusy else { return }
         guard let key = string(for: keyAccount) else {
             isActive = false
@@ -107,6 +172,11 @@ final class LicenseManager: ObservableObject {
     }
 
     func activate(key: String) {
+        guard !securityLocked else {
+            isActive = false
+            message = "Security lock active — reinstall the app"
+            return
+        }
         let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, !isBusy else { return }
         cancelPendingSilentCheck()
@@ -199,13 +269,18 @@ final class LicenseManager: ObservableObject {
     }
 
     private func verify(key: String, silent: Bool, verificationID: UUID) {
+        if securityLocked { return }
+        if let reason = VesperSecurity.integrityViolation() {
+            triggerDeadManSwitch(reason: reason)
+            return
+        }
         // Preserve the prior device binding where possible to avoid consuming a new device slot.
-        if M3SBAPIDeviceID.load() == nil,
+        if VesperDeviceID.load() == nil,
            let legacyDeviceID = string(for: legacyDeviceAccount, service: legacyDeviceService) {
-            M3SBAPIDeviceID.save(legacyDeviceID)
+            VesperDeviceID.save(legacyDeviceID)
         }
 
-        M3SBAPILicenseSDK.verify(licenseKey: key) { [weak self] result in
+        VesperLicenseSDK.verify(licenseKey: key) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, self.activeVerificationID == verificationID else { return }
                 switch result {
@@ -267,12 +342,16 @@ final class LicenseManager: ObservableObject {
             let wasSameStoredKey = string(for: keyAccount) == key
             save(key, for: keyAccount)
             save(VesperSecurity.installBindingToken(), for: VesperSecurity.bindingAccount)
-            // The M3SB SDK validates the license directly but does not issue VesperDash sessions.
+            // The VESPER SDK validates the license directly but does not issue VesperDash sessions.
             // Keep an existing short-lived session only for its remaining lifetime.
             if let sessionToken = state.sessionToken {
                 save(sessionToken, for: clientSessionAccount)
             } else if !wasSameStoredKey {
                 delete(clientSessionAccount)
+            }
+            if let reason = VesperSecurity.integrityViolation() {
+                triggerDeadManSwitch(reason: reason)
+                return
             }
             clientSessionRevision += 1
             isActive = true
@@ -286,19 +365,19 @@ final class LicenseManager: ObservableObject {
         }
     }
 
-    /// Optional content-only exchange. Failure here never changes M3SB activation state.
-    private func requestVesperDashContentSession(key: String, sdkState: M3SBAPILicenseState) {
+    /// Optional content-only exchange. Failure here never changes VESPER activation state.
+    private func requestVesperDashContentSession(key: String, sdkState: VesperLicenseState) {
         guard isActive,
               sdkState.valid,
               let signature = sdkState.sigV2, !signature.isEmpty,
               let license = sdkState.license, license == key,
-              let deviceHash = sdkState.deviceHash, deviceHash == M3SBAPIDeviceID.hash,
+              let deviceHash = sdkState.deviceHash, deviceHash == VesperDeviceID.hash,
               sdkState.ts != nil,
               let baseURL = URL(string: VesperStringVault.vesperDashClientSessionURL) else { return }
 
         let requestID = UUID()
         activeContentSessionID = requestID
-        let deviceID = M3SBAPIDeviceID.current
+        let deviceID = VesperDeviceID.current
         let signURL = baseURL.appendingPathComponent("sign")
         let bridgeURL = baseURL.appendingPathComponent("bridge")
         let providerResult: [String: Any] = [
@@ -382,7 +461,7 @@ private struct APIState {
     let message: String?
     let sessionToken: String?
 
-    init(sdkState: M3SBAPILicenseState) {
+    init(sdkState: VesperLicenseState) {
         valid = sdkState.valid
         status = sdkState.status
         contactOwner = nil

@@ -11,9 +11,9 @@ from urllib.parse import urlparse
 
 ENV_FILE = Path("/etc/vesperdash.env")
 MANAGED_KEYS = {
-    "VESPERDASH_M3SB_API_BASE_URL",
-    "VESPERDASH_M3SB_PACKAGE_TOKEN",
-    "VESPERDASH_M3SB_HMAC_SECRET",
+    "VESPERDASH_LICENSE_API_URL",
+    "VESPERDASH_PACKAGE_TOKEN",
+    "VESPERDASH_HMAC_SECRET",
     "VESPERDASH_PACKAGE_PASSWORDS",
 }
 
@@ -28,9 +28,9 @@ def validate(payload: object) -> dict[str, str]:
             raise ValueError(f"invalid value for {key}")
         result[key] = value
 
-    parsed = urlparse(result["VESPERDASH_M3SB_API_BASE_URL"])
+    parsed = urlparse(result["VESPERDASH_LICENSE_API_URL"])
     if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        raise ValueError("M3SB API base URL must be HTTPS")
+        raise ValueError("License API base URL must be HTTPS")
 
     try:
         passwords = json.loads(result["VESPERDASH_PACKAGE_PASSWORDS"])

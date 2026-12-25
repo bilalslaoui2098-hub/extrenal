@@ -49,7 +49,7 @@ python3 - "$ENV_FILE" <<'PY'
 import json, shlex, sys
 from pathlib import Path
 from urllib.parse import urlparse
-required = {"VESPERDASH_M3SB_API_BASE_URL", "VESPERDASH_M3SB_PACKAGE_TOKEN", "VESPERDASH_M3SB_HMAC_SECRET"}
+required = {"VESPERDASH_LICENSE_API_URL", "VESPERDASH_PACKAGE_TOKEN", "VESPERDASH_HMAC_SECRET"}
 optional = {"VESPERDASH_PACKAGE_PASSWORDS"}
 recognized = required | optional
 values = {}
@@ -66,10 +66,10 @@ for raw in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
             raise SystemExit("ERROR: VesperDash environment-file quoting is invalid (values hidden).")
         values[key] = parsed[0] if len(parsed) == 1 else ""
 if any(not values.get(key) for key in required):
-    raise SystemExit("ERROR: VesperDash M3SB settings must exist in /etc/vesperdash.env (values hidden).")
-url = urlparse(values["VESPERDASH_M3SB_API_BASE_URL"])
+    raise SystemExit("ERROR: VesperDash VESPER settings must exist in /etc/vesperdash.env (values hidden).")
+url = urlparse(values["VESPERDASH_LICENSE_API_URL"])
 if url.scheme != "https" or not url.netloc or url.username or url.password:
-    raise SystemExit("ERROR: configured M3SB API base URL must be HTTPS.")
+    raise SystemExit("ERROR: configured VESPER API base URL must be HTTPS.")
 package_value = values.get("VESPERDASH_PACKAGE_PASSWORDS", "")
 if package_value:
     try:
@@ -88,16 +88,16 @@ It backs up $APP_DIR, preserves /opt/vesperdash/data and $ENV_FILE,
 then restarts $SERVICE. Patch manifests, package passwords and downloads
 will require a valid, short-lived client session.
 NOTICE
-if [[ "${VESPERDASH_KEEP_EXISTING_M3SB_CREDENTIALS:-0}" == "1" ]]; then
+if [[ "${VESPERDASH_KEEP_EXISTING_CREDENTIALS:-0}" == "1" ]]; then
   cat <<'RISK'
-WARNING: You chose to keep the existing M3SB credentials. Earlier IPA files
+WARNING: You chose to keep the existing VESPER credentials. Earlier IPA files
 contained credentials, so they may be compromised. This update preserves
 /etc/vesperdash.env unchanged and does not rotate or print those values.
 RISK
   read -r -p 'Accept this risk and keep existing credentials? Type KEEP-EXPOSED-SECRETS: ' keep_answer </dev/tty
   [[ "$keep_answer" == "KEEP-EXPOSED-SECRETS" ]] || fail "Cancelled; existing credentials were not deployed."
-elif [[ "${VESPERDASH_KEEP_EXISTING_M3SB_CREDENTIALS:-0}" == "0" ]]; then
-  read -r -p 'Have you revoked/rotated the previously exposed M3SB token and HMAC secret? Type ROTATED: ' rotation_answer </dev/tty
+elif [[ "${VESPERDASH_KEEP_EXISTING_CREDENTIALS:-0}" == "0" ]]; then
+  read -r -p 'Have you revoked/rotated the previously exposed VESPER token and HMAC secret? Type ROTATED: ' rotation_answer </dev/tty
   [[ "$rotation_answer" == "ROTATED" ]] || fail "Cancelled; rotate the exposed credentials first."
 else
   fail "Invalid credential deployment mode."

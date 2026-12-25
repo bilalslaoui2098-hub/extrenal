@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-MODE="${1:---keep-current-m3sb-credentials}"
+MODE="${1:---keep-current-credentials}"
 case "$MODE" in
-  --keep-current-m3sb-credentials|--rotate-m3sb-credentials) ;;
-  *) echo "Usage: bash vesperdash/deploy_from_vps.sh [--keep-current-m3sb-credentials|--rotate-m3sb-credentials]" >&2; exit 2 ;;
+  --keep-current-credentials|--rotate-credentials) ;;
+  *) echo "Usage: bash vesperdash/deploy_from_vps.sh [--keep-current-credentials|--rotate-credentials]" >&2; exit 2 ;;
 esac
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
@@ -51,16 +51,16 @@ fi
 
 SOURCE_DIR="$REPO_ROOT/vesperdash"
 [[ -f "$SOURCE_DIR/deploy_update.sh" && -f "$SOURCE_DIR/reset_dashboard_admin.sh" ]] || fail "Updated VesperDash deployment scripts were not found in the checkout."
-if [[ "$MODE" == "--keep-current-m3sb-credentials" ]]; then
-  KEEP_M3SB=1
+if [[ "$MODE" == "--keep-current-credentials" ]]; then
+  KEEP_CREDENTIALS=1
 else
-  KEEP_M3SB=0
+  KEEP_CREDENTIALS=0
 fi
 
 printf '\nDeploying the updated site. It will preserve /opt/vesperdash/data and back up the current application.\n'
 sudo env \
   "VESPERDASH_SOURCE_DIR=$SOURCE_DIR" \
-  "VESPERDASH_KEEP_EXISTING_M3SB_CREDENTIALS=$KEEP_M3SB" \
+  "VESPERDASH_KEEP_EXISTING_CREDENTIALS=$KEEP_CREDENTIALS" \
   bash "$SOURCE_DIR/deploy_update.sh"
 
 printf '\nGenerating and verifying a new dashboard admin username/password…\n'
