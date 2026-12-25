@@ -135,11 +135,12 @@ class VspResellersBotTests(unittest.TestCase):
         text = "KEY-ONE-1111\n\nKEY-TWO-2222,\n  KEY-THREE-3333  \n"
         self.assertEqual(bot.extract_keys(text), ["KEY-ONE-1111", "KEY-TWO-2222", "KEY-THREE-3333"])
 
-    def test_hundred_keys_in_one_batch(self):
-        keys = [f"KEY-BATCH-{i:04d}" for i in range(100)]
+    def test_over_500_keys_in_one_batch(self):
+        self.assertGreaterEqual(bot.MAX_KEYS_PER_UPLOAD, 100000)
+        keys = [f"KEY-BATCH-{i:04d}" for i in range(600)]
         added, skipped = bot.add_keys("d1", keys)
-        self.assertEqual(added, 100)
-        self.assertEqual(bot.stock_count("d1"), 100)
+        self.assertEqual(added, 600)
+        self.assertEqual(bot.stock_count("d1"), 600)
 
     def test_buy_is_atomic_no_double_charge(self):
         bot.upsert_reseller(777777777, "atomic")

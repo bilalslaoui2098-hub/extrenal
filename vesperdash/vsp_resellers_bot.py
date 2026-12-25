@@ -5,7 +5,7 @@ The admin (the Telegram ID in RESELLER_ADMIN_ID) controls everything:
   * adds resellers by their numeric Telegram ID — only those IDs can buy;
   * tops up reseller credit balance;
   * uploads key stock by plan, one key per line, or a whole .txt file
-    (up to 100 keys per upload, more are rejected with a clear message);
+    (up to 100000 keys per upload);
   * sets prices per pack. Two packs ship by default:
       pack1: 1-day 0.10 | 7-day 0.40 | 15-day 0.60 | monthly 0.90
       pack2: pack1 + 0.25 on every plan (0.35 / 0.65 / 0.85 / 1.15)
@@ -62,7 +62,7 @@ except ImportError:  # data layer + tests must run without the library
 log = logging.getLogger("vsp-resellers")
 
 BOT_NAME = "VSP RESELLERS"
-MAX_KEYS_PER_UPLOAD = 100
+MAX_KEYS_PER_UPLOAD = 100000
 KEY_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9\-_]{3,127}$")
 
 # plan_id -> (label, default days shown to resellers)
@@ -469,13 +469,13 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if user is None:
         return
-    if is_admin(user.id):
+        if is_admin(user.id):
         await update.message.reply_text(
             f"👑 <b>{BOT_NAME}</b> — admin panel\n\n"
             "Everything is controlled from here:\n"
             "• Add resellers by Telegram ID (only they can buy)\n"
             "• Top up their balance\n"
-            "• Upload key stock by text or .txt file (max 100 per upload)\n"
+            "• Upload key stock by text or .txt file (max 100000 per upload)\n"
             "• Edit pack prices and assign packs\n"
             "• Watch stock and last sales\n\n"
             "Tip: set the bot photo and description in @BotFather "

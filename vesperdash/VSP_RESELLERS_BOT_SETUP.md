@@ -89,10 +89,9 @@ sudo systemctl status vsp-resellers-bot --no-pager
   The reseller is notified of the top-up.
 - **🎁 Assign pack** — choose Pack 1 or Pack 2 for a reseller.
 - **🔑 Add keys (text)** — pick a plan (send 1 / 7 / 15 / 30), then paste keys, one per
-  line, up to **100 at a time**.
+  line, up to **100000 at a time**.
 - **📄 Add keys (.txt file)** — pick a plan, then send a `.txt` file with one
-  key per line, up to **100 keys**. More than 100 is rejected with a clear
-  message so you can split the file. Invalid lines are ignored and reported,
+  key per line, up to **100000 keys**. Invalid lines are ignored and reported,
   duplicates are skipped.
 - **🏷 Prices** — tap any pack/plan line and send the new price.
 - **📦 Stock / 👥 Resellers / 🧾 Last sales** — overviews.
