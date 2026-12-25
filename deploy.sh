@@ -55,7 +55,7 @@ echo "dash: $(systemctl is-active vesperdash 2>/dev/null || echo ?)"
 if [ -f /etc/vesperdash.env ]; then
   SEED=$(grep "^VESPERDASH_POLICY_SIGNING_SEED=" /etc/vesperdash.env | cut -d= -f2)
   PYBIN=""
-  for c in /opt/vesperdash/venv/bin/python python3; do command -v "$c" >/dev/null 2>&1 && break; done
+  for c in /opt/vesperdash/venv/bin/python python3; do command -v "$c" >/dev/null 2>&1 && PYBIN="$c" && break; done
   if [ -n "$SEED" ]; then
     PUB=$("$PYBIN" -c "
 import base64,sys
