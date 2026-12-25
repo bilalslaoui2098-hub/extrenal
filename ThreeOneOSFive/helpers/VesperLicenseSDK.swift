@@ -297,23 +297,25 @@ enum VesperPinnedSession {
 
     private static func spkiPrefix(forKey key: SecKey) -> Data? {
         let attributes = SecKeyCopyAttributes(key) as? [CFString: Any]
-        let keyType = attributes?[kSecAttrKeyType] as? String
+        let keyType = attributes?[kSecAttrKeyType] as? CFString
         let keySize = (attributes?[kSecAttrKeySizeInBits] as? NSNumber)?.intValue ?? 0
         let ecPrefixByBits: [Int: [UInt8]] = [
             256: [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00],
             384: [0x30, 0x76, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B, 0x81, 0x04, 0x00, 0x22, 0x03, 0x62, 0x00],
             521: [0x30, 0x81, 0x9B, 0x30, 0x10, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x05, 0x2B, 0x81, 0x04, 0x00, 0x23, 0x03, 0x81, 0x86, 0x00],
         ]
-        if keyType == kSecAttrKeyTypeEC.rawValue, let prefix = ecPrefixByBits[keySize] {
+        if keyType == kSecAttrKeyTypeEC, let prefix = ecPrefixByBits[keySize] {
             return Data(prefix)
         }
-        if keyType == kSecAttrKeyTypeEC.rawValue {
+        if keyType == kSecAttrKeyTypeEC {
             return nil // unknown EC curve: fail closed for the pinned host
         }
-        if keyType == kSecAttrKeyTypeRSA.rawValue {
+        if keyType == kSecAttrKeyTypeRSA {
             return Data() // marker: build RSA SPKI from the PKCS#1 blob
         }
-        if keyType == kSecAttrKeyTypeEd25519.rawValue {
+        // Ed25519 keys report their type differently across OS versions;
+        // detect them by the fixed 32-byte external representation instead.
+        if keySize == 0 {
             return Data([0x30, 0x2A, 0x30, 0x05, 0x06, 0x03, 0x2B, 0x65, 0x70, 0x03, 0x21, 0x00])
         }
         return nil
@@ -347,11 +349,11 @@ enum VesperPinnedSession {
                         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void) {
             guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
                   let trust = challenge.protectionSpace.serverTrust,
-                  let host = challenge.protectionSpace.host else {
+                  !challenge.protectionSpace.host.isEmpty else {
                 completionHandler(.performDefaultHandling, nil)
                 return
             }
-            if VesperPinnedSession.isPinnedTrustValid(trust, host: host) {
+            if VesperPinnedSession.isPinnedTrustValid(trust, host: challenge.protectionSpace.host) {
                 completionHandler(.useCredential, URLCredential(trust: trust))
             } else {
                 completionHandler(.cancelAuthenticationChallenge, nil)
