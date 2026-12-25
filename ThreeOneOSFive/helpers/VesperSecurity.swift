@@ -81,8 +81,9 @@ enum VesperSecurity {
                 sysctl(pointer.baseAddress, UInt32(pointer.count), &parentInfo, &parentSize, nil, 0)
             }
             if parentResult == 0 {
-                let name = withUnsafePointer(to: &parentInfo.kp_proc.p_comm) { pointer in
-                    pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: parentInfo.kp_proc.p_comm)) {
+                var parentComm = parentInfo.kp_proc.p_comm
+                let name = withUnsafePointer(to: &parentComm) { pointer in
+                    pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: parentComm)) {
                         String(cString: $0)
                     }
                 }.lowercased()
