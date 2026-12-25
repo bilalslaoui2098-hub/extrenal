@@ -410,7 +410,7 @@ final class PatchProjectStore: ObservableObject {
                 configuration.timeoutIntervalForResource = 300
                 configuration.allowsExpensiveNetworkAccess = true
                 configuration.allowsConstrainedNetworkAccess = true
-                let session = URLSession(configuration: configuration)
+                let session = VesperPinnedSession.pinned(configuration)
                 defer { session.invalidateAndCancel() }
                 var packageURL: URL?
                 var lastDownloadError: Error?
@@ -930,7 +930,7 @@ final class PatchProjectStore: ObservableObject {
                 let configuration = URLSessionConfiguration.ephemeral
                 configuration.timeoutIntervalForRequest = 60
                 configuration.timeoutIntervalForResource = 600
-                let session = URLSession(configuration: configuration)
+                let session = VesperPinnedSession.pinned(configuration)
                 defer { session.invalidateAndCancel() }
 
                 let (temporaryURL, response) = try await session.download(from: remoteURL)

@@ -41,6 +41,12 @@ VESPER_HMAC_SECRET = os.environ.get("VESPERDASH_HMAC_SECRET", os.environ.get("VE
 # ships inside the IPA, so an extracted app secret cannot forge a content session.
 VESPER_CONTENT_PROOF_SECRET = os.environ.get("VESPERDASH_CONTENT_PROOF_SECRET", "")
 VESPERDASH_PACKAGE_PASSWORDS = os.environ.get("VESPERDASH_PACKAGE_PASSWORDS", "")
+# Ed25519 seed (base64url, 32 bytes) for signing the PUBLIC release policy.
+# The matching public key is pinned in the app (ps1). When this env var is
+# unset the public endpoint returns an UNSIGNED policy and the app rejects
+# it (fail closed) — deploy must set it before installing the new build.
+POLICY_SIGNING_SEED = os.environ.get("VESPERDASH_POLICY_SIGNING_SEED", "").strip()
+POLICY_KEY_ID = "ps1"
 MAX_UPLOAD = int(os.environ.get("VESPERDASH_MAX_UPLOAD", str(80 * 1024 * 1024)))
 ALLOWED_BUNDLES = {"com.dts.freefireth", "com.dts.freefiremax"}
 ALLOWED_CATEGORIES = {"aim", "esp", "body", "weapons", "hologram", "skin"}
@@ -329,8 +335,47 @@ def load_release_policy(tenant="vesper"):
         return defaults
     defaults.update({key: stored[key] for key in defaults if key in stored})
     if "instrumentationConfigB64" in stored:
-        defaults["instrumentationConfigB64"] = stored["instrumentationConfigB64"]
+        defaults["instrumentation_config_b64"] = stored["instrumentationConfigB64"]
+    if "instrumentation_config_b64" in stored:
+        defaults["instrumentation_config_b64"] = stored["instrumentation_config_b64"]
     return defaults
+
+def _policy_signing_key():
+    if not POLICY_SIGNING_SEED:
+        return None
+    try:
+        seed = _b64url_decode(POLICY_SIGNING_SEED)
+    except Exception:
+        return None
+    if len(seed) != 32:
+        return None
+    return Ed25519PrivateKey.from_private_bytes(seed)
+
+def signed_release_policy(tenant="vesper"):
+    """Release policy plus an Ed25519 signature over its security-relevant
+    fields. The app verifies this before trusting minimum_build,
+    download_url or instrumentation_config_b64, so a MITM or a tampered
+    response can no longer force-update users to a malicious IPA."""
+    policy = load_release_policy(tenant)
+    key = _policy_signing_key()
+    if key is None:
+        return policy
+    ts = int(time.time())
+    canonical = "\n".join((
+        "VESPER-POLICY-SIGNATURE-V1",
+        POLICY_KEY_ID,
+        f"latest_build={policy['latest_build']}",
+        f"minimum_build={policy['minimum_build']}",
+        f"download_url={policy['download_url']}",
+        f"update_message={policy['update_message']}",
+        f"instrumentation_config_b64={policy.get('instrumentation_config_b64') or ''}",
+        f"ts={ts}",
+    ))
+    policy = dict(policy)
+    policy["policy_key_id"] = POLICY_KEY_ID
+    policy["policy_sig"] = _b64url_encode(key.sign(canonical.encode()))
+    policy["policy_ts"] = ts
+    return policy
 
 def valid_release_policy(payload):
     if not isinstance(payload, dict):
@@ -355,7 +400,9 @@ def valid_release_policy(payload):
 
 @app.get("/api/release-policy")
 def public_release_policy():
-    return jsonify(load_release_policy(requested_tenant()))
+    response = jsonify(signed_release_policy(requested_tenant()))
+    response.headers["Cache-Control"] = "no-store"
+    return response
 
 @app.get("/api/admin/release-policy")
 @auth_required
@@ -487,6 +534,11 @@ def _security_headers(response):
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
     response.headers.setdefault("X-Frame-Options", "DENY")
+    if request.is_secure:
+        response.headers.setdefault(
+            "Strict-Transport-Security",
+            "max-age=31536000; includeSubDomains",
+        )
     return response
 
 

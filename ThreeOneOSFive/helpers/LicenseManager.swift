@@ -475,7 +475,7 @@ final class LicenseManager: ObservableObject {
         Task { @MainActor [weak self] in
             guard let self else { return }
             do {
-                let (signData, signResponse) = try await URLSession.shared.data(for: signRequest)
+                let (signData, signResponse) = try await VesperPinnedSession.shared.data(for: signRequest)
                 guard let signHTTP = signResponse as? HTTPURLResponse,
                       (200..<300).contains(signHTTP.statusCode),
                       let signJSON = try JSONSerialization.jsonObject(with: signData) as? [String: Any],
@@ -495,7 +495,7 @@ final class LicenseManager: ObservableObject {
                     "provider_result": providerResult
                 ], options: [.sortedKeys, .withoutEscapingSlashes])
 
-                let (bridgeData, bridgeResponse) = try await URLSession.shared.data(for: bridgeRequest)
+                let (bridgeData, bridgeResponse) = try await VesperPinnedSession.shared.data(for: bridgeRequest)
                 guard let bridgeHTTP = bridgeResponse as? HTTPURLResponse,
                       (200..<300).contains(bridgeHTTP.statusCode),
                       let bridgeJSON = try JSONSerialization.jsonObject(with: bridgeData) as? [String: Any],

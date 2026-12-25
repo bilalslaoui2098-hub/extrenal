@@ -186,6 +186,11 @@ def _client_ip():
 def _request_is_https():
     if request.is_secure:
         return True
+    # Same rule as X-Forwarded-For: only honour X-Forwarded-Proto when a
+    # trusted proxy is in front (TRUST_PROXY_HEADERS=1). Otherwise anyone
+    # reaching the app directly could spoof it and bypass REQUIRE_HTTPS.
+    if os.environ.get("TRUST_PROXY_HEADERS") != "1":
+        return False
     return request.headers.get("X-Forwarded-Proto", "").split(",", 1)[0].strip().lower() == "https"
 
 

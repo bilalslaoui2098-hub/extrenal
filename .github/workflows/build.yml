@@ -152,6 +152,17 @@ jobs:
           assert "VesperSecurity.install()" in Path("ThreeOneOSFive/App.swift").read_text()
           license_src = Path("ThreeOneOSFive/helpers/LicenseManager.swift").read_text()
           assert "enforceInstallBinding()" in license_src and "VesperSecurity.bindingAccount" in license_src
+          assert "VesperPinnedSession.shared" in license_src
+          remote_sync = Path("ThreeOneOSFive/helpers/VesperDashRemoteSync.swift").read_text()
+          assert "hasValidSignature" in remote_sync and "VESPER-POLICY-SIGNATURE-V1" in remote_sync
+          assert "policy.hasValidSignature()" in remote_sync
+          assert "VesperPinnedSession.shared" in remote_sync
+          assert "URLSession.shared" not in remote_sync and "URLSession.shared" not in license_src
+          assert "VesperPinnedSession" in sdk_src and "spkiPinsBase64" in sdk_src
+          assert "URLSession.shared" not in sdk_src
+          dash_server = Path("vesperdash/server.py").read_text()
+          assert "signed_release_policy" in dash_server and "VESPERDASH_POLICY_SIGNING_SEED" in dash_server
+          assert "VESPER-POLICY-SIGNATURE-V1" in dash_server
           print("Verified: private storage, on-demand AES-GCM encrypted single-file remote package vault, Release stripping, VESPER design and hardening are configured.")
           PY
 

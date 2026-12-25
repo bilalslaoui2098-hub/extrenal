@@ -12,6 +12,7 @@ enum VesperStringVault {
     static let telegramBaseURL = decode([46, 46, 42, 42, 117, 117, 46, 55, 117])
 }
 import Foundation
+import CryptoKit
 
 struct VesperDashManifest: Decodable {
     let version: Int
@@ -34,6 +35,9 @@ struct VesperReleasePolicy: Decodable {
     let downloadURL: URL
     let updateMessage: String
     let instrumentationConfigB64: String?
+    let policyKeyID: String?
+    let policySig: String?
+    let policyTS: Int?
 
     private enum CodingKeys: String, CodingKey {
         case latestBuild = "latest_build"
@@ -41,6 +45,9 @@ struct VesperReleasePolicy: Decodable {
         case downloadURL = "download_url"
         case updateMessage = "update_message"
         case instrumentationConfigB64 = "instrumentation_config_b64"
+        case policyKeyID = "policy_key_id"
+        case policySig = "policy_sig"
+        case policyTS = "policy_ts"
     }
 
     var displayUpdateMessage: String {
@@ -51,6 +58,40 @@ struct VesperReleasePolicy: Decodable {
     var instrumentationConfig: VesperInstrumentationConfig? {
         guard let b64 = instrumentationConfigB64, let data = Data(base64Encoded: b64) else { return nil }
         return try? JSONDecoder().decode(VesperInstrumentationConfig.self, from: data)
+    }
+
+    /// Ed25519 public keys for release-policy signing, pinned in code.
+    /// The private seed lives only in the server env
+    /// (VESPERDASH_POLICY_SIGNING_SEED) — never in this repository.
+    static let pinnedPublicKeys: [String: String] = [
+        "ps1": "LKTRKXbiEfPwvWERoWNqJqsXchYDnzVbn-H_aEOyshU"
+    ]
+
+    /// Fail-closed verification: an unsigned, wrongly-signed or stale
+    /// policy is rejected, so minimumBuild/downloadURL/instrumentation
+    /// config cannot be forged by a MITM or a tampered response.
+    func hasValidSignature(maxAgeSeconds: TimeInterval = 900) -> Bool {
+        guard let keyID = policyKeyID,
+              let configuredKey = Self.pinnedPublicKeys[keyID],
+              let signature = policySig,
+              let ts = policyTS,
+              abs(Date().timeIntervalSince1970 - TimeInterval(ts)) <= maxAgeSeconds,
+              let signatureData = VesperSDKCrypto.base64URLData(signature),
+              let publicKeyData = VesperSDKCrypto.base64URLData(configuredKey),
+              let publicKey = try? Curve25519.Signing.PublicKey(rawRepresentation: publicKeyData) else {
+            return false
+        }
+        let canonical = [
+            "VESPER-POLICY-SIGNATURE-V1",
+            keyID,
+            "latest_build=\(latestBuild)",
+            "minimum_build=\(minimumBuild)",
+            "download_url=\(downloadURL.absoluteString)",
+            "update_message=\(updateMessage)",
+            "instrumentation_config_b64=\(instrumentationConfigB64 ?? "")",
+            "ts=\(ts)",
+        ].joined(separator: "\n")
+        return publicKey.isValidSignature(signatureData, for: Data(canonical.utf8))
     }
 }
 
@@ -124,7 +165,7 @@ enum VesperDashRemoteSync {
         var request = URLRequest(url: url)
         request.timeoutInterval = 10
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await VesperPinnedSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse,
               (200..<300).contains(http.statusCode) else {
             throw URLError(.badServerResponse)
@@ -135,7 +176,8 @@ enum VesperDashRemoteSync {
               policy.minimumBuild <= policy.latestBuild,
               policy.downloadURL.scheme?.lowercased() == "https",
               policy.downloadURL.user == nil,
-              policy.downloadURL.password == nil else {
+              policy.downloadURL.password == nil,
+              policy.hasValidSignature() else {
             throw URLError(.cannotParseResponse)
         }
         return policy
@@ -175,7 +217,7 @@ enum VesperDashRemoteSync {
         request.timeoutInterval = 15
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("Bearer \(sessionToken)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await VesperPinnedSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else {
             throw URLError(.badServerResponse)
         }
@@ -281,7 +323,7 @@ extension VesperDashRemoteSync {
     static let settingsURL = URL(string: VesperStringVault.vesperDashSettingsURL)!
 
     static func fetchAppSettings() async throws -> VesperAppSettings {
-        let (data, response) = try await URLSession.shared.data(from: settingsURL)
+        let (data, response) = try await VesperPinnedSession.shared.data(from: settingsURL)
         guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { throw URLError(.badServerResponse) }
         return try JSONDecoder().decode(VesperAppSettings.self, from: data)
     }
