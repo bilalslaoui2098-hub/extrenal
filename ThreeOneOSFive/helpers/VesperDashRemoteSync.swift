@@ -64,7 +64,7 @@ struct VesperReleasePolicy: Decodable {
     /// The private seed lives only in the server env
     /// (VESPERDASH_POLICY_SIGNING_SEED) — never in this repository.
     static let pinnedPublicKeys: [String: String] = [
-        "ps1": "LKTRKXbiEfPwvWERoWNqJqsXchYDnzVbn-H_aEOyshU"
+        "ps1": "CLELkhDIntsk62TMzWEHfxpWYu6nIe-Oq7QO_dht574"
     ]
 
     /// Fail-closed verification: an unsigned, wrongly-signed or stale
