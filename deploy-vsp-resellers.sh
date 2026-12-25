@@ -5,7 +5,10 @@
 # It asks for the BotFather token and your numeric Telegram ID *in this
 # terminal only* (never paste them in a chat), installs the bot, its
 # dependencies and the systemd service, then starts it.
-# Safe to re-run: an already-configured env file is kept as-is.
+# The token is ALWAYS asked for, because an existing env file normally holds
+# the OLD bot's token. The admin ID is pre-filled from the file when present
+# (press Enter to keep it). Re-running is safe: the previous env file is
+# backed up to /etc/vesperdash-reseller-bot.env.bak-deploy first.
 set -u
 
 cd /tmp || exit 1
@@ -45,29 +48,34 @@ sed -i '/^RESELLER_BOT_DB=/d' "$ENV"
 
 CUR_TOKEN=$(grep '^RESELLER_BOT_TOKEN=' "$ENV" | cut -d= -f2- || true)
 CUR_ADMIN=$(grep '^RESELLER_ADMIN_ID=' "$ENV" | cut -d= -f2- || true)
-case "$CUR_TOKEN" in
-  *PASTE*|*NEW_BOTFATHER*|"") CUR_TOKEN="" ;;
+
+echo "----------------------------------------------------------"
+echo "Enter the values below HERE in this terminal only."
+echo "Do NOT paste them in any chat."
+echo "----------------------------------------------------------"
+if [ -n "$CUR_TOKEN" ]; then
+  echo "NOTE: this VPS already has a bot token saved (probably the OLD bot)."
+  echo "Paste the NEW VSP RESELLERS token from @BotFather below to replace it."
+fi
+read -rsp "1) BotFather token for VSP RESELLERS bot (hidden while typing): " TOKEN; echo
+[ -n "$TOKEN" ] || { echo "EMPTY_TOKEN — paste the token from @BotFather and try again."; exit 1; }
+case "$TOKEN" in
+  *:*) ;;
+  *) echo "BAD_TOKEN_FORMAT (expected like 123456789:AA... )"; exit 1 ;;
 esac
 
-if [ -n "$CUR_TOKEN" ] && echo "$CUR_ADMIN" | grep -qE '^[0-9]+$'; then
-  echo env-kept
+if echo "$CUR_ADMIN" | grep -qE '^[0-9]+$'; then
+  read -rp "2) Your numeric Telegram ID [current: $CUR_ADMIN] — press Enter to keep: " ADMIN_ID
+  [ -n "$ADMIN_ID" ] || ADMIN_ID="$CUR_ADMIN"
 else
-  echo "----------------------------------------------------------"
-  echo "Enter the values below HERE in this terminal only."
-  echo "Do NOT paste them in any chat."
-  echo "----------------------------------------------------------"
-  read -rsp "1) BotFather token for VSP RESELLERS bot: " TOKEN; echo
-  read -rp  "2) Your numeric Telegram ID (admin): " ADMIN_ID
-  case "$TOKEN" in
-    *:*) ;;
-    *) echo "BAD_TOKEN_FORMAT (expected like 123456789:AA... )"; exit 1 ;;
-  esac
-  echo "$ADMIN_ID" | grep -qE '^[0-9]+$' || { echo "BAD_ADMIN_ID (numbers only)"; exit 1; }
-  # drop any old token/admin lines, then write fresh ones
-  sed -i '/^RESELLER_BOT_TOKEN=/d; /^RESELLER_ADMIN_ID=/d' "$ENV"
-  printf 'RESELLER_BOT_TOKEN=%s\nRESELLER_ADMIN_ID=%s\n' "$TOKEN" "$ADMIN_ID" >> "$ENV"
-  echo env-written
+  read -rp "2) Your numeric Telegram ID (admin): " ADMIN_ID
 fi
+echo "$ADMIN_ID" | grep -qE '^[0-9]+$' || { echo "BAD_ADMIN_ID (numbers only)"; exit 1; }
+
+# drop any old token/admin lines, then write fresh ones
+sed -i '/^RESELLER_BOT_TOKEN=/d; /^RESELLER_ADMIN_ID=/d' "$ENV"
+printf 'RESELLER_BOT_TOKEN=%s\nRESELLER_ADMIN_ID=%s\n' "$TOKEN" "$ADMIN_ID" >> "$ENV"
+echo "env-written (admin=$ADMIN_ID, token saved hidden)"
 chown root:root "$ENV" 2>/dev/null || true
 chmod 0600 "$ENV"
 
@@ -77,6 +85,17 @@ systemctl enable vsp-resellers-bot 2>/dev/null || true
 systemctl restart vsp-resellers-bot
 sleep 3
 echo "vsp-resellers-bot: $(systemctl is-active vsp-resellers-bot 2>/dev/null || echo ?)"
+
+# --- verify the token really belongs to a live bot ---
+SAVED_TOKEN=$(grep '^RESELLER_BOT_TOKEN=' "$ENV" | cut -d= -f2-)
+BOT_ID="${SAVED_TOKEN%%:*}"
+BOT_USERNAME=$(curl -s -m 15 "https://api.telegram.org/bot${SAVED_TOKEN}/getMe" | sed -n 's/.*"username":"\([^"]*\)".*/\1/p')
+if [ -n "$BOT_USERNAME" ]; then
+  echo "bot-identity: @${BOT_USERNAME} (id ${BOT_ID})"
+else
+  echo "WARNING: Telegram did not confirm this token (getMe failed)."
+  echo "Check the token is the NEW VSP RESELLERS bot token from @BotFather."
+fi
 echo "--- last log lines:"
 journalctl -u vsp-resellers-bot -n 15 --no-pager 2>/dev/null || true
 echo "DONE"
