@@ -211,6 +211,33 @@ def add_balance(tid: int, cents: int) -> int:
             conn.close()
 
 
+def deduct_balance(tid: int, cents: int):
+    """Deduct credit. Returns (status, new_balance).
+
+    status: ok | no_reseller | insufficient (balance never goes below 0,
+    and nothing is changed when the amount exceeds the balance).
+    """
+    if cents <= 0:
+        raise ValueError("cents must be positive")
+    with _lock:
+        conn = db()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT balance_cents FROM resellers WHERE telegram_id=?", (tid,)).fetchone()
+            if row is None:
+                conn.rollback()
+                return ("no_reseller", -1)
+            if row["balance_cents"] < cents:
+                conn.rollback()
+                return ("insufficient", row["balance_cents"])
+            new_balance = row["balance_cents"] - cents
+            conn.execute("UPDATE resellers SET balance_cents=? WHERE telegram_id=?", (new_balance, tid))
+            conn.commit()
+            return ("ok", new_balance)
+        finally:
+            conn.close()
+
+
 def set_pack(tid: int, pack_id: str) -> bool:
     if pack_id not in PACKS:
         return False
@@ -402,6 +429,7 @@ def admin_keyboard():
     rows = [
         [InlineKeyboardButton("➕ Add reseller", callback_data="adm:add_reseller"),
          InlineKeyboardButton("💰 Add balance", callback_data="adm:add_balance")],
+        [InlineKeyboardButton("➖ Deduct balance", callback_data="adm:deduct_balance")],
         [InlineKeyboardButton("🎁 Assign pack", callback_data="adm:set_pack")],
         [InlineKeyboardButton("🔑 Add keys (text)", callback_data="adm:add_keys_text")],
         [InlineKeyboardButton("📄 Add keys (.txt file)", callback_data="adm:add_keys_file")],
@@ -573,6 +601,9 @@ async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif data == "adm:add_balance":
         set_pending(uid, step="add_balance")
         await query.edit_message_text("Send: <code>TELEGRAM_ID AMOUNT</code>\nexample: <code>123456789 10.00</code>", parse_mode=ParseMode.HTML)
+    elif data == "adm:deduct_balance":
+        set_pending(uid, step="deduct_balance")
+        await query.edit_message_text("Send: <code>TELEGRAM_ID AMOUNT</code>\nexample: <code>123456789 5.00</code>\nThe amount is taken from their balance (never below 0).", parse_mode=ParseMode.HTML)
     elif data == "adm:set_pack":
         set_pending(uid, step="set_pack_id")
         await query.edit_message_text("Send the Telegram ID whose pack you want to change:")
@@ -695,6 +726,36 @@ async def handle_admin_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
         try:
             await context.bot.send_message(tid, f"💰 Your balance was topped up. New balance: {money(new_balance)}")
+        except Exception:
+            pass
+    elif step == "deduct_balance":
+        parts = text.split()
+        if len(parts) != 2 or not re.fullmatch(r"\d{5,15}", parts[0]):
+            await update.message.reply_text("Send exactly: <code>TELEGRAM_ID AMOUNT</code> (e.g. 123456789 5.00), or /cancel.", parse_mode=ParseMode.HTML)
+            return
+        cents = parse_amount_cents(parts[1])
+        if cents is None or cents <= 0:
+            await update.message.reply_text("Amount must be like 5.00 (max 2 decimals). Try again.")
+            return
+        tid = int(parts[0])
+        status, new_balance = deduct_balance(tid, cents)
+        if status == "no_reseller":
+            await update.message.reply_text(f"❌ <code>{tid}</code> is not a reseller. Add them first with <b>➕ Add reseller</b>.", parse_mode=ParseMode.HTML)
+            return
+        if status == "insufficient":
+            await update.message.reply_text(
+                f"❌ Cannot deduct <b>{money(cents)}</b> from <code>{tid}</code>: balance is only <b>{money(new_balance)}</b>. Nothing changed.",
+                parse_mode=ParseMode.HTML,
+            )
+            return
+        clear_pending(user.id)
+        await update.message.reply_text(
+            f"✅ Deducted <b>{money(cents)}</b> from <code>{tid}</code>.\nNew balance: <b>{money(new_balance)}</b>",
+            parse_mode=ParseMode.HTML,
+            reply_markup=admin_keyboard(),
+        )
+        try:
+            await context.bot.send_message(tid, f"➖ Your balance was adjusted by the admin. Deducted: {money(cents)}. New balance: {money(new_balance)}")
         except Exception:
             pass
     elif step == "set_pack_id":

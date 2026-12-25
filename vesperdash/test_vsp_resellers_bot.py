@@ -59,6 +59,27 @@ class VspResellersBotTests(unittest.TestCase):
         self.assertEqual(price, 115)
         self.assertEqual(balance, 885)
 
+    def test_admin_can_deduct_balance(self):
+        bot.upsert_reseller(888888888, "deductme")
+        bot.add_balance(888888888, 1000)
+        status, balance = bot.deduct_balance(888888888, 250)
+        self.assertEqual(status, "ok")
+        self.assertEqual(balance, 750)
+        self.assertEqual(bot.get_reseller(888888888)["balance_cents"], 750)
+
+    def test_deduct_more_than_balance_is_rejected(self):
+        bot.upsert_reseller(999888777, "small")
+        bot.add_balance(999888777, 100)
+        status, balance = bot.deduct_balance(999888777, 250)
+        self.assertEqual(status, "insufficient")
+        self.assertEqual(balance, 100)
+        self.assertEqual(bot.get_reseller(999888777)["balance_cents"], 100)
+
+    def test_deduct_unknown_reseller(self):
+        status, balance = bot.deduct_balance(123123123, 100)
+        self.assertEqual(status, "no_reseller")
+        self.assertEqual(balance, -1)
+
     def test_insufficient_balance_charges_nothing(self):
         bot.upsert_reseller(333333333, "poor")
         bot.add_balance(333333333, 5)
