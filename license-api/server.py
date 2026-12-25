@@ -38,6 +38,10 @@ ADMIN_TOKEN = os.environ.get("LICENSE_API_ADMIN_TOKEN", "")
 MAX_SKEW = int(os.environ.get("LICENSE_API_MAX_SKEW", "300"))
 MAX_BODY = int(os.environ.get("LICENSE_API_MAX_BODY", str(16 * 1024)))
 REQUIRE_HTTPS = os.environ.get("LICENSE_API_REQUIRE_HTTPS", "0") == "1"
+# Server-only secret shared with VesperDash. When set, sig_v2 (the content-session
+# proof) is signed with this value instead of the package HMAC secret that ships
+# inside the IPA, so a leaked app secret cannot forge content sessions.
+CONTENT_PROOF_SECRET = os.environ.get("LICENSE_API_CONTENT_PROOF_SECRET", "")
 
 RATE_WINDOW = 60
 RATE_LIMITS = {
@@ -127,6 +131,18 @@ def _response_v4_canonical(payload, method, path, body_hash, nonce, token, key, 
     return "\n".join((
         "VESPER-API-RESPONSE-SIGNATURE-V4", key_id, method.upper(), path, body_hash,
         nonce, token, key, device_id, canonical_payload(payload),
+    ))
+
+
+def _response_v4_bound_canonical(payload, method, path, body_hash, nonce, token, key, device_id, key_id):
+    """Canonical for a V4 statement that the bridge can verify against an activation ticket.
+
+    This binds the signed payload to the exact SDK request (body_hash, nonce, token, key,
+    device_id) so a captured result cannot be replayed for a different request or device.
+    """
+    return "\n".join((
+        "VESPER-API-RESPONSE-SIGNATURE-V4-BOUND", key_id, method.upper(), path,
+        body_hash, nonce, token, key, device_id, canonical_payload(payload),
     ))
 
 
@@ -509,17 +525,23 @@ def _sign_response(conn, package, payload, *, path, body_hash, nonce, token, key
     signing_key = _active_signing_key(conn)
     key_id = signing_key["key_id"]
     seed = _b64url_decode(signing_key["private_seed"])
-    canonical = _response_v4_canonical(
+    v4_canonical = _response_v4_canonical(
         payload, "POST", path, body_hash, nonce, token, key, device_id, key_id
     )
-    signature = Ed25519PrivateKey.from_private_bytes(seed).sign(canonical.encode("utf-8"))
+    v4_signature = Ed25519PrivateKey.from_private_bytes(seed).sign(v4_canonical.encode("utf-8"))
+    bound_canonical = _response_v4_bound_canonical(
+        payload, "POST", path, body_hash, nonce, token, key, device_id, key_id
+    )
+    bound_signature = Ed25519PrivateKey.from_private_bytes(seed).sign(bound_canonical.encode("utf-8"))
     signed = dict(payload)
     signed["response_signature_version"] = 4
     signed["response_key_id"] = key_id
-    signed["response_signature"] = _b64url_encode(signature)
+    signed["response_signature"] = _b64url_encode(v4_signature)
+    signed["response_signature_v4_bound"] = _b64url_encode(bound_signature)
     if package["legacy_v2_enabled"]:
+        proof_secret = CONTENT_PROOF_SECRET or package["hmac_secret"]
         signed["sig_v2"] = hmac.new(
-            package["hmac_secret"].encode("utf-8"),
+            proof_secret.encode("utf-8"),
             canonical_payload(payload).encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()

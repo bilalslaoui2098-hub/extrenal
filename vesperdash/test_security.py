@@ -117,6 +117,31 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.assertEqual(second.status_code, 403)
         self.assertEqual(second.get_json()["status"], "proof_replayed")
 
+    def test_forged_hmac_proof_from_leaked_app_secret_is_rejected(self):
+        # An attacker can extract VESPER_HMAC_SECRET from the IPA and sign a fake result.
+        forged = signed_license(self.key, self.device_id)
+        with patch.object(server, "VESPER_CONTENT_PROOF_SECRET", "server-only-content-proof"):
+            response = self._post_bridge(
+                {"key": self.key, "device_id": self.device_id}, server_result=forged
+            )
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["status"], "signature_mismatch")
+        self.assertNotIn("client_session", response.get_json())
+
+    def test_content_proof_secret_signs_download_session(self):
+        with patch.object(server, "VESPER_CONTENT_PROOF_SECRET", "server-only-content-proof"), patch.object(
+            server, "VESPER_HMAC_SECRET", "server-only-content-proof"
+        ):
+            proof = signed_license(self.key, self.device_id)
+        with patch.object(server, "VESPER_CONTENT_PROOF_SECRET", "server-only-content-proof"):
+            response = self._post_bridge(
+                {"key": self.key, "device_id": self.device_id}, server_result=proof
+            )
+        self.assertEqual(response.status_code, 200)
+        token = response.get_json()["client_session"]
+        manifest = self.client.get("/api/patches", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(manifest.status_code, 200)
+
     def test_signing_endpoint_rate_limits_and_returns_no_secret(self):
         with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"), patch.object(server, "ACTIVATION_RATE_LIMITS", {"ip": 1, "license": 1, "device": 1}):
             first = self.client.post("/api/client/session/sign", json={"key": self.key, "device_id": self.device_id})
@@ -294,6 +319,206 @@ class ClientSessionSecurityTests(unittest.TestCase):
         logout = self.client.post("/api/client/session/logout", headers=headers)
         self.assertEqual(logout.status_code, 200)
         self.assertEqual(self.client.get("/api/patches", headers=headers).status_code, 401)
+
+
+class V4BoundStatementTests(unittest.TestCase):
+    def setUp(self):
+        shutil.rmtree(TEST_ROOT / "data", ignore_errors=True)
+        shutil.rmtree(Path(server.DATA), ignore_errors=True)
+        server._DB_INITIALIZED.clear()
+        self.key = "TEST-LICENSE-KEY-1234"
+        self.device_id = "00000000-0000-4000-8000-000000000001"
+        self.public_key = server.Ed25519PrivateKey.generate()
+        self.public_b64 = server._b64url_encode(
+            self.public_key.public_key().public_bytes(
+                server.Encoding.Raw, server.PublicFormat.Raw
+            )
+        )
+        patchers = [
+            patch.object(server, "VESPERDASH_V4_PUBLIC_KEY", self.public_b64),
+            patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"),
+            patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"),
+            patch.object(server, "VESPER_LICENSE_URL", "https://license.example.test"),
+        ]
+        for p in patchers:
+            p.start()
+            self.addCleanup(p.stop)
+        self.client = server.app.test_client()
+
+    def _sign_payload(self, payload, request_block):
+        canonical = server._response_v4_bound_canonical(
+            payload, "rs-v4-test", request_block["method"], request_block["path"],
+            request_block["body_hash"], request_block["nonce"],
+            request_block["package_token"], request_block["device_id"],
+        )
+        signature = self.public_key.sign(canonical.encode())
+        statement = dict(payload)
+        statement["key_id"] = "rs-v4-test"
+        statement["request"] = request_block
+        statement["response_signature_v4_bound"] = server._b64url_encode(signature)
+        return statement
+
+    def _v4_statement_for_ticket(self, ticket_data, key=None, device_id=None, *, valid=True, status=None):
+        key = key or self.key
+        device_id = device_id or self.device_id
+        timestamp = int(time.time())
+        payload = {
+            "valid": valid,
+            "status": status or ("active" if valid else "invalid"),
+            "license": key,
+            "device_hash": hashlib.sha256(device_id.encode()).hexdigest(),
+            "expires_at": timestamp + 3600,
+            "devices_left": 1,
+            "allow_inject": valid,
+            "ts": timestamp,
+        }
+        request_block = {
+            "method": "POST",
+            "path": "/api/sdk/verify",
+            "timestamp": timestamp,
+            "nonce": ticket_data["nonce"],
+            "body_hash": ticket_data["body_sha256"],
+            "package_token": server.VESPER_PACKAGE_TOKEN,
+            "key": key,
+            "device_id": device_id,
+        }
+        return self._sign_payload(payload, request_block)
+
+    def _v4_statement_with_wrong_nonce(self, ticket_data, wrong_nonce):
+        timestamp = int(time.time())
+        payload = {
+            "valid": True, "status": "active", "license": self.key,
+            "device_hash": hashlib.sha256(self.device_id.encode()).hexdigest(),
+            "expires_at": timestamp + 3600, "devices_left": 1,
+            "allow_inject": True, "ts": timestamp,
+        }
+        request_block = {
+            "method": "POST", "path": "/api/sdk/verify", "timestamp": timestamp,
+            "nonce": wrong_nonce, "body_hash": ticket_data["body_sha256"],
+            "package_token": server.VESPER_PACKAGE_TOKEN, "key": self.key,
+            "device_id": self.device_id,
+        }
+        return self._sign_payload(payload, request_block)
+
+    def _v4_statement_with_wrong_body_hash(self, ticket_data, wrong_body_hash):
+        timestamp = int(time.time())
+        payload = {
+            "valid": True, "status": "active", "license": self.key,
+            "device_hash": hashlib.sha256(self.device_id.encode()).hexdigest(),
+            "expires_at": timestamp + 3600, "devices_left": 1,
+            "allow_inject": True, "ts": timestamp,
+        }
+        request_block = {
+            "method": "POST", "path": "/api/sdk/verify", "timestamp": timestamp,
+            "nonce": ticket_data["nonce"], "body_hash": wrong_body_hash,
+            "package_token": server.VESPER_PACKAGE_TOKEN, "key": self.key,
+            "device_id": self.device_id,
+        }
+        return self._sign_payload(payload, request_block)
+
+    def _sign_and_get_ticket(self, key=None, device_id=None):
+        key = key or self.key
+        device_id = device_id or self.device_id
+        with patch.object(server, "VESPER_PACKAGE_TOKEN", "test-server-only-package-token"), patch.object(server, "VESPER_HMAC_SECRET", "test-server-only-hmac-secret"):
+            ticket_response = self.client.post("/api/client/session/sign", json={"key": key, "device_id": device_id})
+        self.assertEqual(ticket_response.status_code, 200, ticket_response.get_data(as_text=True))
+        return ticket_response.get_json()
+
+    def _post_v4_bridge(self, statement, ticket_data, *, key=None, device_id=None):
+        key = key or self.key
+        device_id = device_id or self.device_id
+        return self.client.post("/api/client/session/bridge", json={
+            "key": key, "device_id": device_id, "ticket": ticket_data["ticket"],
+            "provider_result_v4": statement,
+        })
+
+    def test_v4_bound_statement_exchanges_for_download_session(self):
+        ticket_data = self._sign_and_get_ticket()
+        statement = self._v4_statement_for_ticket(ticket_data)
+        response = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("client_session", response.get_json())
+        token = response.get_json()["client_session"]
+        manifest = self.client.get("/api/patches", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(manifest.status_code, 200)
+
+    def test_forged_v4_bound_statement_is_rejected(self):
+        ticket_data = self._sign_and_get_ticket()
+        statement = self._v4_statement_for_ticket(ticket_data)
+        raw = statement["response_signature_v4_bound"]
+        tampered = (b"\x00" + raw[1:].encode()).decode() if isinstance(raw, str) else raw
+        statement["response_signature_v4_bound"] = server._b64url_encode(
+            b"\x00" + server._b64url_decode(raw)[1:]
+        )
+        response = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["status"], "v4_signature_mismatch")
+        self.assertNotIn("client_session", response.get_json())
+
+    def test_v4_bound_statement_with_wrong_nonce_is_rejected(self):
+        ticket_data = self._sign_and_get_ticket()
+        wrong_nonce = "wrong-nonce-" + uuid.uuid4().hex.upper()
+        statement = self._v4_statement_with_wrong_nonce(ticket_data, wrong_nonce)
+        response = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["status"], "v4_nonce_mismatch")
+        self.assertNotIn("client_session", response.get_json())
+
+    def test_v4_bound_statement_with_wrong_body_hash_is_rejected(self):
+        ticket_data = self._sign_and_get_ticket()
+        wrong_body_hash = hashlib.sha256(b"wrongbody").hexdigest()
+        statement = self._v4_statement_with_wrong_body_hash(ticket_data, wrong_body_hash)
+        response = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["status"], "v4_body_hash_mismatch")
+        self.assertNotIn("client_session", response.get_json())
+
+    def test_v4_bound_statement_replay_is_rejected(self):
+        ticket_data = self._sign_and_get_ticket()
+        statement = self._v4_statement_for_ticket(ticket_data)
+        first = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(first.status_code, 200)
+        # Re-submitting the same V4 statement with the same ticket is rejected because the
+        # ticket is consumed on the first use (the V4 proof cache also records the signature,
+        # so a same-ticket replay would be caught there too if the ticket were reusable).
+        second = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(second.status_code, 403)
+        self.assertEqual(second.get_json()["status"], "ticket_invalid")
+        # A V4 statement signed for ticket A cannot be replayed with a different ticket B,
+        # because the request nonce/body_hash in the signed statement must match the ticket.
+        ticket_data_b = self._sign_and_get_ticket()
+        third = self._post_v4_bridge(statement, ticket_data_b)
+        self.assertEqual(third.status_code, 502)
+        self.assertIn(third.get_json()["status"], ("v4_nonce_mismatch", "v4_body_hash_mismatch"))
+
+    def test_v4_bound_statement_wires_legacy_hmac_as_fallback_only_when_v4_absent(self):
+        """When provider_result_v4 is absent, the bridge still accepts a valid legacy sig_v2."""
+        legacy = signed_license(self.key, self.device_id)
+        ticket_data = self._sign_and_get_ticket()
+        response = self.client.post("/api/client/session/bridge", json={
+            "key": self.key, "device_id": self.device_id, "ticket": ticket_data["ticket"],
+            "provider_result": legacy,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("client_session", response.get_json())
+
+    def test_v4_bound_statement_disabled_without_public_key(self):
+        """Without a V4 public key, a V4 statement is rejected but the HMAC path stays enabled."""
+        ticket_data = self._sign_and_get_ticket()
+        statement = self._v4_statement_for_ticket(ticket_data)
+        with patch.object(server, "VESPERDASH_V4_PUBLIC_KEY", ""):
+            response = self._post_v4_bridge(statement, ticket_data)
+        self.assertEqual(response.status_code, 502)
+        self.assertEqual(response.get_json()["status"], "v4_public_key_unavailable")
+        self.assertNotIn("client_session", response.get_json())
+        legacy = signed_license(self.key, self.device_id)
+        with patch.object(server, "VESPERDASH_V4_PUBLIC_KEY", ""):
+            response = self.client.post("/api/client/session/bridge", json={
+                "key": self.key, "device_id": self.device_id, "ticket": ticket_data["ticket"],
+                "provider_result": legacy,
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("client_session", response.get_json())
 
 
 class PatchCategoryUploadTests(unittest.TestCase):

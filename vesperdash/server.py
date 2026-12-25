@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import hmac
 import json
@@ -13,6 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from functools import wraps
 
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey, Ed25519PublicKey
+from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat, PrivateFormat, NoEncryption
 from flask import Flask, jsonify, request, send_from_directory, abort, make_response, redirect
 from werkzeug.utils import secure_filename
 
@@ -33,6 +36,10 @@ CLIENT_SESSION_TTL = int(os.environ.get("VESPERDASH_CLIENT_SESSION_TTL", str(60 
 VESPER_LICENSE_URL = os.environ.get("VESPERDASH_LICENSE_API_URL", os.environ.get("VESPER_LICENSE_URL", "")).rstrip("/")
 VESPER_PACKAGE_TOKEN = os.environ.get("VESPERDASH_PACKAGE_TOKEN", os.environ.get("VESPER_PACKAGE_TOKEN", ""))
 VESPER_HMAC_SECRET = os.environ.get("VESPERDASH_HMAC_SECRET", os.environ.get("VESPER_HMAC_SECRET", ""))
+# Server-only secret shared with the licence API. When set, the provider proof
+# (sig_v2) is verified with this value instead of the package HMAC secret that
+# ships inside the IPA, so an extracted app secret cannot forge a content session.
+VESPER_CONTENT_PROOF_SECRET = os.environ.get("VESPERDASH_CONTENT_PROOF_SECRET", "")
 VESPERDASH_PACKAGE_PASSWORDS = os.environ.get("VESPERDASH_PACKAGE_PASSWORDS", "")
 MAX_UPLOAD = int(os.environ.get("VESPERDASH_MAX_UPLOAD", str(80 * 1024 * 1024)))
 ALLOWED_BUNDLES = {"com.dts.freefireth", "com.dts.freefiremax"}
@@ -552,7 +559,8 @@ def _vesper_response_trust_error(payload, expected_key, expected_device_hash):
         value = payload.get(field)
         parts.append(f"{field}=" if value is None else f"{field}={_signature_value(value)}")
     canonical = "&".join(parts)
-    expected = hmac.new(VESPER_HMAC_SECRET.encode(), canonical.encode(), hashlib.sha256).hexdigest()
+    proof_secret = VESPER_CONTENT_PROOF_SECRET or VESPER_HMAC_SECRET
+    expected = hmac.new(proof_secret.encode(), canonical.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(signature, expected):
         return "signature_mismatch"
     if payload.get("license") != expected_key:
@@ -564,6 +572,118 @@ def _vesper_response_trust_error(payload, expected_key, expected_device_hash):
 
 def _vesper_response_is_trusted(payload, expected_key, expected_device_hash):
     return _vesper_response_trust_error(payload, expected_key, expected_device_hash) is None
+
+
+VESPERDASH_V4_PUBLIC_KEY = os.environ.get("VESPERDASH_V4_PUBLIC_KEY", "").strip()
+
+
+def _b64url_decode(value):
+    if not isinstance(value, str):
+        raise ValueError("base64url value must be a string")
+    raw = value.replace("-", "+").replace("_", "/")
+    raw += "=" * ((4 - len(raw) % 4) % 4)
+    return base64.b64decode(raw, validate=True)
+
+
+def _b64url_encode(raw):
+    return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+
+
+def _response_v4_bound_canonical(payload, key_id, method, path, body_hash, nonce, token, device_id):
+    fields = ("valid", "status", "license", "device_hash", "expires_at", "devices_left", "allow_inject", "ts")
+    parts = []
+    for field in fields:
+        value = payload.get(field)
+        parts.append(f"{field}=" if value is None else f"{field}={_signature_value(value)}")
+    canonical_payload = "&".join(parts)
+    return "\n".join((
+        "VESPER-API-RESPONSE-SIGNATURE-V4-BOUND", key_id, method.upper(), path,
+        body_hash, nonce, token, device_id, canonical_payload,
+    ))
+
+
+def _verify_v4_bound_statement(statement, expected_key, expected_device_hash, ticket):
+    """Verify a V4 bound statement from the license API.
+
+    Returns an error string on failure, or None on success.
+    """
+    key_id = statement.get("key_id")
+    if not isinstance(key_id, str) or not key_id:
+        return "v4_key_id_missing"
+    raw_sig = statement.get("response_signature_v4_bound")
+    if not isinstance(raw_sig, str) or not raw_sig:
+        return "v4_signature_missing"
+    try:
+        signature = _b64url_decode(raw_sig)
+    except Exception:
+        return "v4_signature_invalid"
+    if len(signature) != 64:
+        return "v4_signature_invalid"
+
+    request_block = statement.get("request")
+    if not isinstance(request_block, dict):
+        return "v4_request_missing"
+    method = request_block.get("method")
+    path = request_block.get("path")
+    timestamp = request_block.get("timestamp")
+    nonce = request_block.get("nonce")
+    body_hash = request_block.get("body_hash")
+    token = request_block.get("package_token")
+    req_key = request_block.get("key")
+    req_device_id = request_block.get("device_id")
+    if not all(isinstance(v, str) and v for v in (method, path, nonce, body_hash, token, req_key, req_device_id)):
+        return "v4_request_invalid"
+    if not isinstance(timestamp, (int, float)) and not (isinstance(timestamp, str) and timestamp.strip().isdigit()):
+        return "v4_timestamp_invalid"
+    try:
+        request_timestamp = int(timestamp)
+    except (TypeError, ValueError):
+        return "v4_timestamp_invalid"
+
+    # Verify request fingerprint matches the activation ticket.
+    if req_key != expected_key:
+        return "v4_key_mismatch"
+    if hashlib.sha256(req_device_id.encode()).hexdigest() != expected_device_hash:
+        return "v4_device_mismatch"
+    if nonce != ticket.get("request_nonce"):
+        return "v4_nonce_mismatch"
+    if body_hash.lower() != ticket.get("request_hash"):
+        return "v4_body_hash_mismatch"
+    if token != VESPER_PACKAGE_TOKEN:
+        return "v4_token_mismatch"
+    if abs(time.time() - request_timestamp) > 300:
+        return "v4_timestamp_expired"
+    if method.upper() != "POST" or path != "/api/sdk/verify":
+        return "v4_request_shape_mismatch"
+
+    # Verify the Ed25519 signature.
+    public_key = _load_v4_public_key()
+    if public_key is None:
+        return "v4_public_key_unavailable"
+    canonical = _response_v4_bound_canonical(
+        statement, key_id, method, path, body_hash, nonce, token, req_device_id
+    )
+    try:
+        public_key.verify(signature, canonical.encode("utf-8"))
+    except Exception:
+        return "v4_signature_mismatch"
+
+    # Verify result identity and validity.
+    payload = statement
+    if payload.get("license") != expected_key:
+        return "license_identity_mismatch"
+    if payload.get("device_hash") != expected_device_hash:
+        return "device_identity_mismatch"
+    return None
+
+
+def _load_v4_public_key():
+    if VESPERDASH_V4_PUBLIC_KEY:
+        try:
+            return Ed25519PublicKey.from_public_bytes(_b64url_decode(VESPERDASH_V4_PUBLIC_KEY))
+        except Exception:
+            return None
+    return None
 
 
 def _expiry_timestamp(value):
@@ -781,21 +901,29 @@ def _issue_client_session(result, key, device_id):
 
 @app.post("/api/client/session/bridge")
 def verify_license_and_issue_client_session():
-    if not VESPER_HMAC_SECRET:
+    has_v4 = bool(VESPERDASH_V4_PUBLIC_KEY)
+    has_hmac = bool(VESPER_CONTENT_PROOF_SECRET or VESPER_HMAC_SECRET)
+    if not has_hmac and not has_v4:
         return jsonify(valid=False, message="license response verification is not configured"), 503
     if request.content_length is not None and request.content_length > 65536:
         return jsonify(valid=False, message="provider response is too large"), 413
     body = request.get_json(silent=True)
-    if not isinstance(body, dict) or not isinstance(body.get("provider_result"), dict):
+    if not isinstance(body, dict):
         return jsonify(valid=False, message="invalid request"), 400
     key, device_id, ticket = str(body.get("key", "")).strip(), str(body.get("device_id", "")).strip(), str(body.get("ticket", ""))
     if not 8 <= len(key) <= 256 or not 8 <= len(device_id) <= 128 or not 32 <= len(ticket) <= 128:
         return jsonify(valid=False, message="key, device or ticket is invalid"), 400
-    result = body["provider_result"]
+
+    v4_statement = body.get("provider_result_v4")
+    legacy_result = body.get("provider_result")
+    if v4_statement is None and legacy_result is None:
+        return jsonify(valid=False, message="invalid request"), 400
+    if v4_statement is not None and not isinstance(v4_statement, dict):
+        return jsonify(valid=False, message="invalid request"), 400
+    if legacy_result is not None and not isinstance(legacy_result, dict):
+        return jsonify(valid=False, message="invalid request"), 400
+
     device_hash = hashlib.sha256(device_id.encode()).hexdigest()
-    trust_error = _vesper_response_trust_error(result, key, device_hash)
-    if trust_error:
-        return jsonify(valid=False, status=trust_error, message=f"license response could not be verified ({trust_error})"), 502
     now = int(time.time())
     digest = hashlib.sha256(ticket.encode()).hexdigest()
     conn = db()
@@ -808,7 +936,32 @@ def verify_license_and_issue_client_session():
         if row["license_hash"] != hashlib.sha256(key.encode()).hexdigest() or row["device_hash"] != device_hash:
             conn.rollback()
             return jsonify(valid=False, status="ticket_identity_mismatch", message="activation ticket does not match this device"), 403
-        proof_hash = hashlib.sha256(str(result.get("sig_v2", "")).encode()).hexdigest()
+
+        trust_error = None
+        used_statement = None
+        if v4_statement is not None:
+            v4_error = _verify_v4_bound_statement(v4_statement, key, device_hash, {
+                "request_nonce": row["request_nonce"],
+                "request_hash": row["request_hash"],
+            })
+            if v4_error is None:
+                trust_error = None
+                used_statement = v4_statement
+                proof_hash = hashlib.sha256(str(v4_statement.get("response_signature_v4_bound", "")).encode()).hexdigest()
+            else:
+                trust_error = v4_error
+        if trust_error is None and used_statement is None:
+            legacy_error = _vesper_response_trust_error(legacy_result, key, device_hash)
+            if legacy_error is None:
+                used_statement = legacy_result
+                proof_hash = hashlib.sha256(str(legacy_result.get("sig_v2", "")).encode()).hexdigest()
+            else:
+                trust_error = legacy_error
+
+        if trust_error:
+            conn.rollback()
+            return jsonify(valid=False, status=trust_error, message=f"license response could not be verified ({trust_error})"), 502
+
         if conn.execute("SELECT 1 FROM activation_proofs WHERE signature_hash=?", (proof_hash,)).fetchone():
             conn.rollback()
             return jsonify(valid=False, status="proof_replayed", message="provider proof has already been used"), 403
@@ -817,6 +970,8 @@ def verify_license_and_issue_client_session():
         conn.commit()
     finally:
         conn.close()
+
+    result = used_statement
     if result.get("valid") is not True:
         return jsonify(valid=False, status=str(result.get("status", "invalid"))[:80], message=str(result.get("message", "license is not active"))[:180]), 403
     return _issue_client_session(result, key, device_id)

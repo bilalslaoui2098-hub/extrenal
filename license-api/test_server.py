@@ -164,6 +164,38 @@ class LicenseAPITestBase(unittest.TestCase):
             b64url_decode(public_keys[key_id])
         ).verify(signature, canonical.encode())
 
+    def assert_v4_bound(self, payload, meta, path):
+        """Verify the V4 bound statement that the bridge can check against a ticket."""
+        key_id = payload.get("response_key_id")
+        bound = payload.get("response_signature_v4_bound")
+        self.assertIsNotNone(bound, "response_signature_v4_bound is missing")
+        self.assertIsInstance(bound, str)
+        public_keys = {
+            row["key_id"]: row["public_key"]
+            for row in self.client.get("/api/public-keys").get_json()["keys"]
+        }
+        self.assertIn(key_id, public_keys)
+        request_block = {
+            "method": "POST",
+            "path": path,
+            "timestamp": meta["timestamp"],
+            "nonce": meta["nonce"],
+            "body_hash": meta["body_hash"],
+            "package_token": meta["token"],
+            "key": meta["key"],
+            "device_id": meta["device_id"],
+        }
+        bound_canonical = "\n".join((
+            "VESPER-API-RESPONSE-SIGNATURE-V4-BOUND", key_id,
+            request_block["method"], request_block["path"],
+            request_block["body_hash"], request_block["nonce"],
+            request_block["package_token"], request_block["key"],
+            request_block["device_id"], canonical_payload(payload),
+        ))
+        Ed25519PublicKey.from_public_bytes(
+            b64url_decode(public_keys[key_id])
+        ).verify(b64url_decode(bound), bound_canonical.encode())
+
 
 class VerifyTests(LicenseAPITestBase):
     def test_verify_success_is_signed_v4_and_bound_to_request(self):
@@ -180,6 +212,34 @@ class VerifyTests(LicenseAPITestBase):
         self.assertNotIn("sig_v2", payload)
         self.assertEqual(response.headers.get("Cache-Control"), "no-store")
         self.assert_v4(payload, meta, "/api/sdk/verify")
+        self.assert_v4_bound(payload, meta, "/api/sdk/verify")
+
+    def test_verify_v4_bound_includes_request_fingerprint(self):
+        """The V4 bound signature must be computable only from the real request fields."""
+        key = self.create_license()
+        response, meta = self.verify(self.package, key, self.device_id)
+        payload = response.get_json()
+        self.assertTrue(payload["valid"])
+        self.assert_v4_bound(payload, meta, "/api/sdk/verify")
+        # A bound statement built with a different nonce must NOT verify with the
+        # stored signature (this is what the bridge checks against the ticket).
+        wrong_nonce = "different-nonce-value"
+        key_id = payload["response_key_id"]
+        public_keys = {
+            row["key_id"]: row["public_key"]
+            for row in self.client.get("/api/public-keys").get_json()["keys"]
+        }
+        wrong_canonical = "\n".join((
+            "VESPER-API-RESPONSE-SIGNATURE-V4-BOUND", key_id,
+            "POST", "/api/sdk/verify",
+            meta["body_hash"], wrong_nonce,
+            meta["token"], meta["key"], meta["device_id"],
+            canonical_payload(payload),
+        ))
+        with self.assertRaises(Exception):
+            Ed25519PublicKey.from_public_bytes(b64url_decode(public_keys[key_id])).verify(
+                b64url_decode(payload["response_signature_v4_bound"]), wrong_canonical.encode()
+            )
 
     def test_verify_rejects_bad_signature(self):
         key = self.create_license()
@@ -339,6 +399,26 @@ class VerifyTests(LicenseAPITestBase):
             hashlib.sha256,
         ).hexdigest()
         self.assertEqual(payload["sig_v2"], expected)
+
+    def test_sig_v2_uses_content_proof_secret_when_configured(self):
+        legacy_package = self.create_package("legacy-proof", legacy_v2_enabled=True)
+        key = self.create_license(package_name="legacy-proof")
+        with patch.object(server, "CONTENT_PROOF_SECRET", "server-only-content-proof"):
+            response, _ = self.verify(legacy_package, key, self.device_id)
+        payload = response.get_json()
+        self.assertTrue(payload["valid"])
+        expected = hmac.new(
+            b"server-only-content-proof",
+            canonical_payload(payload).encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertEqual(payload["sig_v2"], expected)
+        leaked = hmac.new(
+            legacy_package["hmac_secret"].encode(),
+            canonical_payload(payload).encode(),
+            hashlib.sha256,
+        ).hexdigest()
+        self.assertNotEqual(payload["sig_v2"], leaked)
 
     def test_check_ok_and_unregistered_device(self):
         key = self.create_license()
