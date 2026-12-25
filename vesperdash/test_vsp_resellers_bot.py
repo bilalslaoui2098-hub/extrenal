@@ -181,6 +181,44 @@ class VspResellersBotTests(unittest.TestCase):
         self.assertTrue(bot.is_admin(999999999))
         self.assertFalse(bot.is_admin(111111111))
 
+    def test_bulk_buy_ok_charges_total_once(self):
+        bot.upsert_reseller(121212121, "bulkbuyer")
+        bot.add_balance(121212121, 1000)
+        bot.add_keys("d7", [f"KEY-BULK-{i:04d}" for i in range(5)])
+        status, keys, unit, total, balance, available = bot.buy_keys(121212121, "d7", 3)
+        self.assertEqual(status, "ok")
+        self.assertEqual(len(keys), 3)
+        self.assertEqual(unit, 40)
+        self.assertEqual(total, 120)
+        self.assertEqual(balance, 880)
+        self.assertEqual(bot.stock_count("d7"), 2)
+
+    def test_bulk_buy_insufficient_balance_charges_nothing(self):
+        bot.upsert_reseller(343434343, "bulkpoor")
+        bot.add_balance(343434343, 100)
+        bot.add_keys("d7", [f"KEY-BULK-{i:04d}" for i in range(5)])
+        status, keys, unit, total, balance, available = bot.buy_keys(343434343, "d7", 3)
+        self.assertEqual(status, "insufficient")
+        self.assertEqual(keys, [])
+        self.assertEqual(total, 120)
+        self.assertEqual(balance, 100)
+        self.assertEqual(bot.stock_count("d7"), 5)
+
+    def test_bulk_buy_not_enough_stock_charges_nothing(self):
+        bot.upsert_reseller(565656565, "bulkstock")
+        bot.add_balance(565656565, 100000)
+        bot.add_keys("d7", ["KEY-BULK-0001", "KEY-BULK-0002"])
+        status, keys, unit, total, balance, available = bot.buy_keys(565656565, "d7", 5)
+        self.assertEqual(status, "no_stock")
+        self.assertEqual(keys, [])
+        self.assertEqual(available, 2)
+        self.assertEqual(balance, 100000)
+        self.assertEqual(bot.stock_count("d7"), 2)
+
+    def test_bulk_buy_requires_added_reseller(self):
+        status, *_ = bot.buy_keys(787878787, "d1", 2)
+        self.assertEqual(status, "no_reseller")
+
 
 if __name__ == "__main__":
     unittest.main()

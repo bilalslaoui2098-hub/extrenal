@@ -389,6 +389,69 @@ def buy_key(tid: int, plan_id: str):
             conn.close()
 
 
+def buy_keys(tid: int, plan_id: str, qty: int):
+    """Atomically buy `qty` keys of one plan.
+
+    Returns (status, keys_list, unit_price_cents, total_cents, balance_after, stock_available).
+    status: ok | no_reseller | disabled | no_stock | insufficient
+    On any failure nothing is charged and no key is marked sold.
+    """
+    if qty <= 0:
+        raise ValueError("qty must be positive")
+    with _lock:
+        conn = db()
+        try:
+            conn.execute("BEGIN IMMEDIATE")
+            row = conn.execute("SELECT * FROM resellers WHERE telegram_id=?", (tid,)).fetchone()
+            if row is None:
+                conn.rollback()
+                return ("no_reseller", [], 0, 0, 0, 0)
+            if not row["enabled"]:
+                conn.rollback()
+                return ("disabled", [], 0, 0, row["balance_cents"], 0)
+            pack_id = row["pack_id"]
+            prow = conn.execute(
+                "SELECT price_cents FROM prices WHERE pack_id=? AND plan_id=?", (pack_id, plan_id)
+            ).fetchone()
+            price = prow["price_cents"] if prow else DEFAULT_PRICES.get(pack_id, {}).get(plan_id, 0)
+            total = price * qty
+            krows = conn.execute(
+                "SELECT id, cipher FROM keys WHERE plan_id=? AND status='available' ORDER BY id LIMIT ?",
+                (plan_id, qty),
+            ).fetchall()
+            if len(krows) < qty:
+                available = conn.execute(
+                    "SELECT COUNT(*) AS n FROM keys WHERE plan_id=? AND status='available'", (plan_id,)
+                ).fetchone()["n"]
+                conn.rollback()
+                return ("no_stock", [], price, total, row["balance_cents"], available)
+            if row["balance_cents"] < total:
+                conn.rollback()
+                return ("insufficient", [], price, total, row["balance_cents"], len(krows))
+            now = int(time.time())
+            new_balance = row["balance_cents"] - total
+            conn.execute("UPDATE resellers SET balance_cents=? WHERE telegram_id=?", (new_balance, tid))
+            for krow in krows:
+                conn.execute(
+                    "UPDATE keys SET status='sold', sold_to=?, sold_at=? WHERE id=?",
+                    (tid, now, krow["id"]),
+                )
+                conn.execute(
+                    "INSERT INTO purchases(telegram_id, plan_id, pack_id, price_cents, key_id, created_at) "
+                    "VALUES(?,?,?,?,?,?)",
+                    (tid, plan_id, pack_id, price, krow["id"], now),
+                )
+            conn.commit()
+            plaintexts = []
+            for krow in krows:
+                stored = krow["cipher"]
+                cipher = stored.split(":", 1)[1] if ":" in stored else stored
+                plaintexts.append(fernet().decrypt(cipher.encode()).decode())
+            return ("ok", plaintexts, price, total, new_balance, len(krows))
+        finally:
+            conn.close()
+
+
 def list_resellers():
     conn = db()
     try:
@@ -422,6 +485,7 @@ def plan_keyboard(pack_id: str):
     for plan_id, label in PLANS.items():
         price = get_price(pack_id, plan_id)
         rows.append([InlineKeyboardButton(f"{label} — {money(price)}", callback_data=f"buy:{plan_id}")])
+    rows.append([InlineKeyboardButton("📦 Buy quantity…", callback_data="bulk:menu")])
     return InlineKeyboardMarkup(rows)
 
 
@@ -580,6 +644,172 @@ async def buy_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text("🚫 Your access is disabled. Contact the admin.")
     else:
         await query.message.reply_text("🔒 Invite-only. Send your Telegram ID to the admin.")
+
+
+async def _deliver_keys_text(update, context, keys, label, total, balance):
+    """Send bought keys to the reseller as text, chunked for Telegram limits."""
+    body = "\n".join(keys)
+    header = (
+        f"✅ <b>{label}</b> × {len(keys)} keys — total {money(total)}\n"
+        f"Balance left: <b>{money(balance)}</b>\n\n"
+    )
+    if len(header) + len(body) <= 4000:
+        await update.message.reply_text(header + f"<code>{body}</code>", parse_mode=ParseMode.HTML)
+        return
+    await update.message.reply_text(
+        f"✅ <b>{label}</b> × {len(keys)} keys — total {money(total)}\n"
+        f"Balance left: <b>{money(balance)}</b>\n"
+        "Sending in parts…",
+        parse_mode=ParseMode.HTML,
+    )
+    chunk = []
+    chunk_len = 0
+    for key in keys:
+        if chunk_len + len(key) + 1 > 4000 and chunk:
+            await update.message.reply_text(f"<code>{chr(10).join(chunk)}</code>", parse_mode=ParseMode.HTML)
+            chunk, chunk_len = [], 0
+        chunk.append(key)
+        chunk_len += len(key) + 1
+    if chunk:
+        await update.message.reply_text(f"<code>{chr(10).join(chunk)}</code>", parse_mode=ParseMode.HTML)
+
+
+async def bulk_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+    user = query.from_user
+    data = query.data or ""
+    parts = data.split(":")
+
+    if data == "bulk:menu":
+        reseller = get_reseller(user.id)
+        if reseller is None or not reseller["enabled"]:
+            await query.message.reply_text("🔒 Invite-only or disabled. Contact the admin.")
+            return
+        rows = []
+        for plan_id, label in PLANS.items():
+            price = get_price(reseller["pack_id"], plan_id)
+            rows.append([InlineKeyboardButton(
+                f"{label} — {money(price)} each",
+                callback_data=f"bulk:plan:{plan_id}",
+            )])
+        rows.append([InlineKeyboardButton("⬅ Back", callback_data="bulk:back")])
+        await query.message.reply_text(
+            f"📦 <b>Buy quantity</b> — balance: <b>{money(reseller['balance_cents'])}</b>\nChoose a plan:",
+            parse_mode=ParseMode.HTML,
+            reply_markup=InlineKeyboardMarkup(rows),
+        )
+        return
+
+    if data == "bulk:back":
+        reseller = get_reseller(user.id)
+        if reseller is None or not reseller["enabled"]:
+            await query.message.reply_text("🔒 Invite-only or disabled. Contact the admin.")
+            return
+        clear_pending(user.id)
+        await query.message.reply_text(
+            f"👋 Balance: <b>{money(reseller['balance_cents'])}</b> · {PACKS.get(reseller['pack_id'], reseller['pack_id'])}\nChoose a plan:",
+            parse_mode=ParseMode.HTML,
+            reply_markup=plan_keyboard(reseller["pack_id"]),
+        )
+        return
+
+    if len(parts) == 3 and parts[0] == "bulk" and parts[1] == "plan":
+        plan_id = parts[2]
+        reseller = get_reseller(user.id)
+        if reseller is None or not reseller["enabled"]:
+            await query.message.reply_text("🔒 Invite-only or disabled. Contact the admin.")
+            return
+        set_pending(user.id, step="bulk_qty", plan=plan_id)
+        label = PLANS.get(plan_id, plan_id)
+        price = get_price(reseller["pack_id"], plan_id)
+        await query.message.reply_text(
+            f"📦 <b>{label}</b> — {money(price)} each.\n"
+            "Send the quantity (just the number, e.g. <code>25</code>), or /cancel.",
+            parse_mode=ParseMode.HTML,
+        )
+        return
+
+    if len(parts) == 4 and parts[0] == "bulk" and parts[1] == "confirm":
+        plan_id, qty_raw = parts[2], parts[3]
+        try:
+            qty = int(qty_raw)
+        except ValueError:
+            await query.message.reply_text("Invalid quantity. Start again with 📦 Buy quantity…")
+            return
+        clear_pending(user.id)
+        status, keys, unit, total, balance, available = buy_keys(user.id, plan_id, qty)
+        label = PLANS.get(plan_id, plan_id)
+        if status == "ok":
+            await _deliver_keys_text(query, context, keys, label, total, balance)
+            try:
+                who = f"@{user.username}" if user.username else str(user.id)
+                buyer = get_reseller(user.id)
+                pack_label = PACKS.get(buyer["pack_id"], "") if buyer else ""
+                await context.bot.send_message(
+                    ADMIN_ID,
+                    f"🧾 Bulk sale: {who} ({user.id}) bought {qty} × {label} "
+                    f"for {money(total)} ({pack_label}). Balance left {money(balance)}.",
+                )
+            except Exception:
+                log.exception("failed to notify admin of bulk sale")
+        elif status == "insufficient":
+            await query.message.reply_text(
+                f"❌ Not enough balance for {qty} × {label}.\n"
+                f"Total needed: {money(total)} · Your balance: {money(balance)}. Nothing was charged."
+            )
+        elif status == "no_stock":
+            await query.message.reply_text(
+                f"❌ Only {available} × {label} left in stock (you asked for {qty}). Nothing was charged."
+            )
+        elif status == "disabled":
+            await query.message.reply_text("🚫 Your access is disabled. Contact the admin.")
+        else:
+            await query.message.reply_text("🔒 Invite-only. Send your Telegram ID to the admin.")
+        return
+
+
+async def handle_reseller_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user is None or is_admin(user.id):
+        return
+    state = _pending.get(user.id)
+    if not state or state.get("step") != "bulk_qty":
+        return
+    text = (update.message.text or "").strip()
+    if not re.fullmatch(r"\d+", text):
+        await update.message.reply_text("Send just the quantity as a number (e.g. 25), or /cancel.")
+        return
+    qty = int(text)
+    if qty <= 0 or qty > MAX_KEYS_PER_UPLOAD:
+        await update.message.reply_text(f"Quantity must be between 1 and {MAX_KEYS_PER_UPLOAD}.")
+        return
+    plan_id = state.get("plan")
+    reseller = get_reseller(user.id)
+    if reseller is None or not reseller["enabled"]:
+        clear_pending(user.id)
+        await update.message.reply_text("🔒 Invite-only or disabled. Contact the admin.")
+        return
+    label = PLANS.get(plan_id, plan_id)
+    unit = get_price(reseller["pack_id"], plan_id)
+    total = unit * qty
+    available = stock_count(plan_id)
+    state["step"] = "bulk_confirm"
+    state["qty"] = qty
+    kb = InlineKeyboardMarkup([[
+        InlineKeyboardButton(f"✅ Confirm — pay {money(total)}", callback_data=f"bulk:confirm:{plan_id}:{qty}"),
+        InlineKeyboardButton("❌ Cancel", callback_data="bulk:back"),
+    ]])
+    await update.message.reply_text(
+        f"📦 <b>{label}</b> × {qty}\n"
+        f"Unit price: {money(unit)} · Total: <b>{money(total)}</b>\n"
+        f"Your balance: {money(reseller['balance_cents'])} · Stock: {available}\n\n"
+        + ("⚠️ Balance is not enough — confirm will be refused and nothing charged.\n" if reseller["balance_cents"] < total else "")
+        + ("⚠️ Not enough stock — confirm will be refused and nothing charged.\n" if available < qty else "")
+        + "Confirm?",
+        parse_mode=ParseMode.HTML,
+        reply_markup=kb,
+    )
 
 
 async def admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
@@ -922,9 +1152,11 @@ def main() -> int:
     app.add_handler(CommandHandler("balance", balance_cmd))
     app.add_handler(CommandHandler("cancel", cancel_cmd))
     app.add_handler(CallbackQueryHandler(buy_callback, pattern=r"^buy:"))
+    app.add_handler(CallbackQueryHandler(bulk_callback, pattern=r"^bulk:"))
     app.add_handler(CallbackQueryHandler(pack_choice_callback, pattern=r"^adm:packchoice:"))
     app.add_handler(CallbackQueryHandler(admin_callback, pattern=r"^adm:"))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_admin_document))
+    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_reseller_text))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_admin_text))
     log.info("VSP RESELLERS bot starting (admin=%s, db=%s)", ADMIN_ID, DB_PATH)
     app.run_polling(drop_pending_updates=True)
