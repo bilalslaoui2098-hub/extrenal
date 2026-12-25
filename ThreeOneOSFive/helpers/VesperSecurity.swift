@@ -124,7 +124,17 @@ enum VesperSecurity {
         for key in ["HTTPProxy", "HTTPSProxy", "SOCKSProxy"] {
             if let host = rawSettings[key] as? String, !host.isEmpty { return true }
         }
-        if let scoped = rawSettings["__SCOPED__"] as? [String: Any], !scoped.isEmpty { return true }
+        if let scoped = rawSettings["__SCOPED__"] as? [String: Any] {
+            for (_, value) in scoped {
+                guard let perInterface = value as? [String: Any] else { continue }
+                for key in ["HTTPEnable", "HTTPSEnable", "SOCKSEnable"] {
+                    if (perInterface[key] as? NSNumber)?.intValue ?? 0 != 0 { return true }
+                }
+                for key in ["HTTPProxy", "HTTPSProxy", "SOCKSProxy"] {
+                    if let host = perInterface[key] as? String, !host.isEmpty { return true }
+                }
+            }
+        }
         return false
     }
 

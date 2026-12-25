@@ -36,6 +36,7 @@ final class LicenseManager: ObservableObject {
     init() {
         // Never trust a stored key before the server verifies it again.
         isActive = false
+        clearLockAfterReinstallIfNeeded()
         securityLocked = string(for: VesperSecurity.securityLockAccount) != nil
         hasExpiryInformation = string(for: expiryKnownAccount) == "true"
         expiryDateWasProvided = string(for: expiryPresentAccount) == "true"
@@ -58,6 +59,18 @@ final class LicenseManager: ObservableObject {
     }
 
     // MARK: - Runtime integrity & dead man switch
+
+    /// iOS keeps keychain items after the app is deleted. A lock written by a
+    /// previous install must not survive a reinstall, so clear it on first launch.
+    private func clearLockAfterReinstallIfNeeded() {
+        let markerKey = "vesper-install-marker"
+        guard UserDefaults.standard.string(forKey: markerKey) == nil else { return }
+        if string(for: VesperSecurity.securityLockAccount) != nil {
+            delete(VesperSecurity.securityLockAccount)
+            log("security: install marker missing; cleared stale security lock")
+        }
+        UserDefaults.standard.set(UUID().uuidString, forKey: markerKey)
+    }
 
     private func startIntegrityWatch() {
         integrityTimer?.invalidate()
