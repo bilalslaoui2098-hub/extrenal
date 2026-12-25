@@ -77,7 +77,11 @@ struct ThreeOneOSFiveApp: App {
                 if phase == .active {
                     checkReleasePolicy()
                     guard licenseManager.hasRememberedKey else { return }
-                    licenseManager.beginLaunchSession()
+                    // Warm resume: revalidate silently without tearing down
+                    // ContentView. beginLaunchSession() is cold-launch only;
+                    // calling it here reset isActive and rebuilt the whole
+                    // UI from scratch every time the user came back.
+                    licenseManager.revalidateInBackground()
                 } else {
                     licenseManager.cancelPendingSilentCheck()
                 }

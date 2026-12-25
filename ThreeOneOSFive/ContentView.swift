@@ -18,7 +18,10 @@ struct ContentView: View {
     @State private var aimActivationNoticeID = UUID()
     @State private var showVSPDisclaimer = false
     @AppStorage("vesper.vspDisclaimerSuppressed") private var vspDisclaimerSuppressed = false
-    @State private var selectedAppTab = 0
+    // Persisted (not @State) so the selected tab also survives iOS killing
+    // the process while backgrounded — otherwise a relaunch always lands
+    // back on tab 0 and looks like a full restart.
+    @AppStorage("vesper.selectedAppTab") private var selectedAppTab = 0
     @State private var tabContentOpacity = 1.0
     @AppStorage("vesper.selectedPatchGame") private var selectedPatchGame = "normal"
     @AppStorage("vesper.vspEnabled") private var vspEnabled = false

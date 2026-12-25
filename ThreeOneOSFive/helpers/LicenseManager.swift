@@ -164,6 +164,14 @@ final class LicenseManager: ObservableObject {
             message = "Key required — enter your access key"
             return
         }
+        // Cold launch only: the app has never been activated in this process,
+        // so showing the loading/activation screen while we verify is correct.
+        // On a warm foreground return we must NOT do this — flipping
+        // isActive to false tears down ContentView (SwiftUI destroys its
+        // @State, tab selection and scroll position) and rebuilds it from
+        // scratch, which looks like the app restarted. Foreground resumes go
+        // through revalidateInBackground() instead, which keeps the UI alive.
+        guard !isActive else { return }
         cancelPendingSilentCheck()
         activeContentSessionID = nil
         delete(clientSessionAccount)
@@ -172,6 +180,21 @@ final class LicenseManager: ObservableObject {
         isLoadingScreen = true
         message = "Checking access key…"
         recordCheckAttempt()
+        isBusy = true
+        let verificationID = UUID()
+        activeVerificationID = verificationID
+        verify(key: key, silent: true, verificationID: verificationID)
+    }
+
+    /// Foreground-resume revalidation. Unlike beginLaunchSession() this never
+    /// flips isActive/isLoadingScreen, never deletes the content session and
+    /// never bumps clientSessionRevision up front, so ContentView (and its
+    /// tab/navigation state) survives the trip to the background untouched.
+    /// A network hiccup keeps the cached activation; only a definitive
+    /// server rejection (invalid/expired/banned/not-found) ends the session.
+    func revalidateInBackground() {
+        guard !securityLocked, !isBusy, isActive else { return }
+        guard let key = string(for: keyAccount) else { return }
         isBusy = true
         let verificationID = UUID()
         activeVerificationID = verificationID
@@ -210,7 +233,13 @@ final class LicenseManager: ObservableObject {
     func rememberedKey() -> String? { string(for: keyAccount) }
 
     func refresh() {
-        beginLaunchSession()
+        // Already active: silent revalidation without tearing down the UI.
+        // Not active yet (cold launch): full launch-session verification.
+        if isActive {
+            revalidateInBackground()
+        } else {
+            beginLaunchSession()
+        }
     }
 
     func deactivate() {
@@ -307,13 +336,27 @@ final class LicenseManager: ObservableObject {
                     self.requestVesperDashContentSession(key: key, sdkState: sdkState)
                 case .failure(let error):
                     self.finishVerification(
-                        .failure(.message(error.localizedDescription)),
+                        .failure(.sdk(error)),
                         key: key,
                         silent: silent,
                         verificationID: verificationID
                     )
                 }
             }
+        }
+    }
+
+    /// Transient failures (offline, timeout, 5xx/429 after retries) must not
+    /// destroy a previously verified activation. Only a definitive server
+    /// rejection ends the session. This matters most on foreground resume,
+    /// where the radio may still be reconnecting when the check fires.
+    private func isTransient(_ error: Error) -> Bool {
+        guard let sdkError = error as? VesperSDKError else { return false }
+        switch sdkError {
+        case .network, .rateLimited:
+            return true
+        default:
+            return false
         }
     }
 
@@ -369,11 +412,26 @@ final class LicenseManager: ObservableObject {
             clientSessionRevision += 1
             isActive = true
             if !silent { message = state.message ?? "Activated successfully" }
-        case .failure(.message(let error)):
+        case .failure(.sdk(let error)) where isTransient(error):
+            // Silent/foreground check hit a temporary network problem:
+            // keep the cached activation and content session untouched.
+            // On a cold launch there is no cached activation yet, so fall
+            // through to the definitive-failure path below.
+            if isActive {
+                isLoadingScreen = false
+                log("license: transient check failure (\(error.localizedDescription)); keeping cached activation")
+                return
+            }
             isActive = false
             delete(clientSessionAccount)
             clientSessionRevision += 1
-            message = error
+            message = error.localizedDescription
+            log("license: transient check failure on cold launch; no cached activation to keep")
+        case .failure(.sdk(let error)):
+            isActive = false
+            delete(clientSessionAccount)
+            clientSessionRevision += 1
+            message = error.localizedDescription
             log("license: direct verification failed; cached activation and content session cleared")
         }
     }
@@ -462,7 +520,7 @@ final class LicenseManager: ObservableObject {
 }
 
 private enum APIError: Error {
-    case message(String)
+    case sdk(VesperSDKError)
 }
 
 private struct APIState {
