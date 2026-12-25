@@ -297,7 +297,8 @@ enum VesperPinnedSession {
 
     private static func spkiPrefix(forKey key: SecKey) -> Data? {
         let attributes = SecKeyCopyAttributes(key) as? [CFString: Any]
-        let keyType = attributes?[kSecAttrKeyType] as? CFString
+        let keyTypeValue = attributes?[kSecAttrKeyType]
+        let keyType: CFString? = (keyTypeValue != nil && CFGetTypeID(keyTypeValue! as CFTypeRef) == CFStringGetTypeID()) ? (keyTypeValue as? CFString) : nil
         let keySize = (attributes?[kSecAttrKeySizeInBits] as? NSNumber)?.intValue ?? 0
         let ecPrefixByBits: [Int: [UInt8]] = [
             256: [0x30, 0x59, 0x30, 0x13, 0x06, 0x07, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x02, 0x01, 0x06, 0x08, 0x2A, 0x86, 0x48, 0xCE, 0x3D, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00],
