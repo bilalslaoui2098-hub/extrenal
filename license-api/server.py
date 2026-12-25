@@ -1191,7 +1191,7 @@ def admin_create_licenses():
 @_admin_required
 def admin_list_licenses():
     try:
-        limit = _parse_optional_int(request.args.get("limit", 200), "limit", 1, 1000)
+        limit = _parse_optional_int(request.args.get("limit", 200), "limit", 1, 100000)
         offset = _parse_optional_int(request.args.get("offset", 0), "offset", 0, 1_000_000)
     except APIError as exc:
         return _error_response(exc)

@@ -558,7 +558,7 @@
             </select>
           </div>
           <div class="form-row">
-            <div class="form-field"><label for="lic-count">Number of keys</label><input id="lic-count" type="number" min="1" max="100" value="1"></div>
+            <div class="form-field"><label for="lic-count">Number of keys</label><input id="lic-count" type="number" min="1" max="100000" value="1"></div>
             <div class="form-field"><label for="lic-devices">Device limit</label><input id="lic-devices" type="number" min="1" max="1000" value="1"></div>
           </div>
           <div class="form-row">
