@@ -1132,7 +1132,7 @@ def admin_create_licenses():
     if not package_name:
         return _error_response(APIError(400, "invalid_request", "package is required."))
     try:
-        count = _parse_optional_int(body.get("count", 1), "count", 1, 100)
+        count = _parse_optional_int(body.get("count", 1), "count", 1, 100000)
         device_limit = _parse_optional_int(body.get("device_limit", 1), "device_limit", 1, 1000)
         duration_days = None
         if body.get("duration_days") is not None:
@@ -1253,14 +1253,7 @@ def admin_export_licenses():
         ).fetchall()
     finally:
         conn.close()
-    lines = [
-        "# VESPER license keys",
-        f"# exported: {_iso(now)}",
-        f"# package: {package_name or 'all'}",
-        f"# status: {status_filter or 'all'}",
-        f"# count: {len(rows)}",
-    ]
-    lines.extend(row["key"] for row in rows)
+    lines = [row["key"] for row in rows]
     filename = "vesper-keys-" + datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S") + ".txt"
     response = app.response_class("\n".join(lines) + "\n", status=200, mimetype="text/plain")
     response.headers["Content-Type"] = "text/plain; charset=utf-8"
@@ -1429,16 +1422,17 @@ def admin_bulk_delete_licenses():
         if key not in seen:
             seen.add(key)
             keys.append(key)
-    if len(keys) > 500:
-        return _error_response(APIError(400, "invalid_request", "Too many keys in one request (max 500)."))
     conn = _connect()
     try:
-        placeholders = ",".join("?" for _ in keys)
         conn.execute("BEGIN IMMEDIATE")
         try:
-            conn.execute(f"DELETE FROM devices WHERE license_key IN ({placeholders})", keys)
-            cursor = conn.execute(f"DELETE FROM licenses WHERE key IN ({placeholders})", keys)
-            deleted = cursor.rowcount
+            deleted = 0
+            for start in range(0, len(keys), 400):
+                chunk = keys[start:start + 400]
+                placeholders = ",".join("?" for _ in chunk)
+                conn.execute(f"DELETE FROM devices WHERE license_key IN ({placeholders})", chunk)
+                cursor = conn.execute(f"DELETE FROM licenses WHERE key IN ({placeholders})", chunk)
+                deleted += cursor.rowcount
             conn.execute("COMMIT")
         except Exception:
             conn.execute("ROLLBACK")

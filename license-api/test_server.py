@@ -629,8 +629,8 @@ class AdminAndKeyTests(LicenseAPITestBase):
         self.assertIn('attachment; filename="vesper-keys-', response.headers.get("Content-Disposition", ""))
         self.assertIn(".txt", response.headers.get("Content-Disposition", ""))
         lines = response.get_data(as_text=True).splitlines()
-        self.assertEqual(lines[0], "# VESPER license keys")
-        self.assertTrue(any(line.startswith("# count: ") for line in lines))
+        self.assertEqual(lines[0], active_key)
+        self.assertFalse(any(line.startswith("#") for line in lines))
         self.assertIn(active_key, lines)
         self.assertNotIn(banned_key, lines)
 
@@ -644,6 +644,25 @@ class AdminAndKeyTests(LicenseAPITestBase):
         self.assertEqual(self.client.get("/api/admin/licenses/export").status_code, 401)
         bad = self.client.get("/api/admin/licenses/export?status=nope", headers=ADMIN_HEADERS)
         self.assertEqual(bad.status_code, 400)
+
+    def test_create_and_bulk_delete_over_500_keys(self):
+        response = self.client.post(
+            "/api/admin/licenses",
+            json={"package": "test", "count": 600},
+            headers=ADMIN_HEADERS,
+        )
+        self.assertEqual(response.status_code, 201, response.get_data(as_text=True))
+        keys = response.get_json()["keys"]
+        self.assertEqual(len(keys), 600)
+        self.assertEqual(len(set(keys)), 600)
+
+        deleted = self.client.post(
+            "/api/admin/licenses/bulk-delete",
+            json={"keys": keys},
+            headers=ADMIN_HEADERS,
+        )
+        self.assertEqual(deleted.status_code, 200, deleted.get_data(as_text=True))
+        self.assertEqual(deleted.get_json()["deleted"], 600)
 
     def test_audit_log_records_verify(self):
         key = self.create_license()
