@@ -122,8 +122,9 @@ jobs:
           assert "delete(clientSessionAccount)" in launch_flow and "isActive = false" in launch_flow
           assert "securityLocked" in launch_flow
           assert "verify(key: key, silent: true" in launch_flow
-          failed_verification = license_src.split("case .failure(.message(let error)):", 1)[1].split("\n        }\n    }", 1)[0]
+          failed_verification = license_src.split("case .failure(.sdk(let error)):", 1)[1].split("\n        }\n    }", 1)[0]
           assert "isActive = false" in failed_verification and "delete(clientSessionAccount)" in failed_verification
+          assert "isTransient" in license_src and "revalidateInBackground" in license_src
           sdk_src = Path("ThreeOneOSFive/helpers/VesperLicenseSDK.swift").read_text()
           assert "VesperHMACSecret" in sdk_src and "VesperPackageToken" in sdk_src
           assert "VesperLicenseServerURL" in sdk_src and "VesperLicenseServerFallbackURL" in sdk_src
