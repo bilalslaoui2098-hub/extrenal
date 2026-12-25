@@ -771,7 +771,10 @@ async def bulk_callback(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 async def handle_reseller_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
-    if user is None or is_admin(user.id):
+    if user is None:
+        return
+    if is_admin(user.id):
+        await handle_admin_text(update, context)
         return
     state = _pending.get(user.id)
     if not state or state.get("step") != "bulk_qty":
@@ -1157,7 +1160,6 @@ def main() -> int:
     app.add_handler(CallbackQueryHandler(admin_callback, pattern=r"^adm:"))
     app.add_handler(MessageHandler(filters.Document.ALL, handle_admin_document))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_reseller_text))
-    app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_admin_text))
     log.info("VSP RESELLERS bot starting (admin=%s, db=%s)", ADMIN_ID, DB_PATH)
     app.run_polling(drop_pending_updates=True)
     return 0
