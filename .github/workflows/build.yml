@@ -142,7 +142,9 @@ jobs:
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
           assert '@_silgen_name("ptrace")' in security and "vesperRawPtrace(31, 0, nil, 0)" in security and "P_TRACED" in security and "installBindingToken" in security
           assert "CFNetworkCopySystemProxySettings" in security and "proxyConfigured" in security
-          assert "frida-environment" in security and "debugger-parent" in security and "instrumentation-tool" in security
+          assert "debugger-parent" in security and "instrumentation-tool" in security and "instrumentation" in security and "dyld-environment" in security
+          assert "installInstrumentationConfiguration" in security
+          assert "installedSignatures" in security and "installedToolPaths" in security and "installedParentNameSubstrings" in security
           assert "vesper-dead-man-lock" in security
           decoys = Path("ThreeOneOSFive/helpers/VesperCredentialCache.swift").read_text()
           assert sum(1 for line in decoys.splitlines() if line.strip().startswith('"')) >= 200

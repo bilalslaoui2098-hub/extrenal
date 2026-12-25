@@ -18,6 +18,7 @@ private func vesperRawPtrace(_ request: Int32, _ pid: Int32, _ addr: UnsafeMutab
 enum VesperSecurity {
     private static let stateLock = NSLock()
     private static var installed = false
+    private static var installedParentNameSubstrings: [String] = []
     private static let keychainService = "com.vesper.external-ios.activation"
     static let bindingAccount = "vesper-install-binding"
     static let securityLockAccount = "vesper-dead-man-lock"
@@ -37,6 +38,17 @@ enum VesperSecurity {
         #if !DEBUG && !targetEnvironment(simulator)
         denyDebuggerAttachment()
         #endif
+    }
+
+    /// Install the server-provided parent-process name substrings used by the
+    /// anti-debug parent check. When the server is unreachable this check is
+    /// skipped; PT_DENY_ATTACH and P_TRACED remain in effect regardless.
+    static func installInstrumentationConfiguration(signatures: [String], toolPaths: [String], parentNameSubstrings: [String] = []) {
+        stateLock.lock()
+        installedSignatures = signatures
+        installedToolPaths = toolPaths
+        installedParentNameSubstrings = parentNameSubstrings
+        stateLock.unlock()
     }
 
     // MARK: - Unified integrity state
@@ -71,40 +83,42 @@ enum VesperSecurity {
             return "debugger"
         }
 
-        // Parent process name: debugserver, lldb, IDA, Frida, gdb, cycript.
+        // Parent process name: checked against the server-provided list.
+        // When the list is empty this check is skipped; PT_DENY_ATTACH and
+        // P_TRACED remain the primary anti-debug controls.
         let ppid = getppid()
         if ppid > 1 {
-            var parentInfo = kinfo_proc()
-            var parentSize = MemoryLayout<kinfo_proc>.stride
-            var parentMib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, ppid]
-            let parentResult = parentMib.withUnsafeMutableBufferPointer { pointer in
-                sysctl(pointer.baseAddress, UInt32(pointer.count), &parentInfo, &parentSize, nil, 0)
-            }
-            if parentResult == 0 {
-                var parentComm = parentInfo.kp_proc.p_comm
-                let parentCommSize = MemoryLayout.size(ofValue: parentComm)
-                let name = withUnsafePointer(to: &parentComm) { pointer in
-                    pointer.withMemoryRebound(to: CChar.self, capacity: parentCommSize) {
-                        String(cString: $0)
+            stateLock.lock()
+            let parentSubstrings = installedParentNameSubstrings
+            stateLock.unlock()
+            if !parentSubstrings.isEmpty {
+                var parentInfo = kinfo_proc()
+                var parentSize = MemoryLayout<kinfo_proc>.stride
+                var parentMib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, ppid]
+                let parentResult = parentMib.withUnsafeMutableBufferPointer { pointer in
+                    sysctl(pointer.baseAddress, UInt32(pointer.count), &parentInfo, &parentSize, nil, 0)
+                }
+                if parentResult == 0 {
+                    var parentComm = parentInfo.kp_proc.p_comm
+                    let parentCommSize = MemoryLayout.size(ofValue: parentComm)
+                    let name = withUnsafePointer(to: &parentComm) { pointer in
+                        pointer.withMemoryRebound(to: CChar.self, capacity: parentCommSize) {
+                            String(cString: $0)
+                        }
+                    }.lowercased()
+                    for needle in parentSubstrings where name.contains(needle) {
+                        return "debugger-parent"
                     }
-                }.lowercased()
-                for needle in ["debugserver", "lldb", "ida", "frida", "gdb", "cycript"] where name.contains(needle) {
-                    return "debugger-parent"
                 }
             }
         }
 
-        let insertName = _decode([62, 35, 54, 62, 5, 51, 52, 41, 63, 40, 46, 5, 54, 51, 56, 40, 59, 40, 51, 63, 41])
-        let libraryName = _decode([62, 35, 54, 62, 5, 54, 51, 56, 40, 59, 40, 35, 5, 42, 59, 46, 50])
-        let frameworkName = _decode([62, 35, 54, 62, 5, 60, 40, 59, 55, 63, 45, 53, 40, 49, 5, 42, 59, 46, 50])
-        let printLibraries = _decode([62, 35, 54, 62, 5, 42, 40, 51, 52, 46, 5, 54, 51, 56, 40, 59, 40, 51, 63, 41])
-        let fridaName = _decode([60, 40, 51, 62, 59])
+        // DYLD environment tampering check (no tool-name strings).
         for (name, value) in ProcessInfo.processInfo.environment {
             let lowerName = name.lowercased()
-            if lowerName == insertName || lowerName == libraryName || lowerName == frameworkName || lowerName == printLibraries {
+            if lowerName.hasPrefix("dyld_") || lowerName == "ld_preload" || lowerName == "ld_library_path" {
                 if !value.isEmpty { return "dyld-environment" }
             }
-            if lowerName.contains(fridaName) { return "frida-environment" }
         }
         return nil
     }
@@ -138,57 +152,30 @@ enum VesperSecurity {
         return false
     }
 
-    // MARK: - Anti instrumentation / anti IDA / anti Frida
+    // MARK: - Anti instrumentation / anti IDA / anti Frida (server-driven)
+
+    private static var installedSignatures: [String] = []
+    private static var installedToolPaths: [String] = []
 
     private static func instrumentationViolation() -> String? {
-        let images = suspiciousImageNeedles.map { _decode($0) }
+        stateLock.lock()
+        let signatures = installedSignatures
+        let toolPaths = installedToolPaths
+        stateLock.unlock()
+        guard !signatures.isEmpty || !toolPaths.isEmpty else { return nil }
         let loaded = _dyld_image_count()
         for index in 0..<loaded {
             guard let rawName = _dyld_get_image_name(index) else { continue }
             let path = String(cString: rawName).lowercased()
-            for needle in images where path.contains(needle) {
+            for needle in signatures where path.contains(needle) {
                 return "instrumentation"
             }
         }
-        for path in suspiciousToolPaths where FileManager.default.fileExists(atPath: path) {
+        for path in toolPaths where FileManager.default.fileExists(atPath: path) {
             return "instrumentation-tool"
         }
         return nil
     }
-
-    private static let suspiciousImageNeedles: [[UInt8]] = [
-        [60, 40, 51, 62, 59],
-        [61, 59, 62, 61, 63, 46],
-        [41, 47, 56, 41, 46, 40, 59, 46, 63],
-        [41, 47, 56, 41, 46, 51, 46, 47, 46, 63],
-        [54, 51, 56, 50, 53, 53, 49, 63, 40],
-        [63, 54, 54, 63, 49, 51, 46],
-        [57, 35, 57, 40, 51, 42, 46],
-        [46, 45, 63, 59, 49, 51, 52, 48, 63, 57, 46],
-        [40, 53, 57, 49, 63, 46, 56, 53, 53, 46, 41, 46, 40, 59, 42],
-        [62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40],
-        [41, 41, 54, 49, 51, 54, 54, 41, 45, 51, 46, 57, 50],
-        [59, 55, 60, 51, 62],
-        [53, 56, 48, 63, 57, 46, 51, 53, 52],
-        [41, 41, 54, 49, 51, 54, 54],
-        [54, 51, 56, 60, 40, 51, 62, 59],
-        [60, 40, 51, 62, 59, 119, 59, 61, 63, 52, 46]
-    ]
-
-    private static let suspiciousToolPaths: [String] = [
-        _decode([117, 47, 41, 40, 117, 41, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
-        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 41, 56, 51, 52, 117, 60, 40, 51, 62, 59, 119, 41, 63, 40, 44, 63, 40]),
-        _decode([117, 47, 41, 40, 117, 56, 51, 52, 117, 60, 40, 51, 62, 59]),
-        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 56, 51, 52, 117, 60, 40, 51, 62, 59]),
-        _decode([117, 47, 41, 40, 117, 56, 51, 52, 117, 57, 35, 57, 40, 51, 42, 46]),
-        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 56, 51, 52, 117, 57, 35, 57, 40, 51, 42, 46]),
-        _decode([117, 47, 41, 40, 117, 54, 51, 56, 117, 54, 51, 56, 60, 40, 51, 62, 59, 119, 61, 59, 62, 61, 63, 46, 116, 62, 35, 54, 51, 56]),
-        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 54, 51, 56, 117, 54, 51, 56, 60, 40, 51, 62, 59, 119, 61, 59, 62, 61, 63, 46, 116, 62, 35, 54, 51, 56]),
-        _decode([117, 47, 41, 40, 117, 54, 51, 56, 117, 54, 51, 56, 57, 35, 57, 40, 51, 42, 46, 116, 62, 35, 54, 51, 56]),
-        _decode([117, 44, 59, 40, 117, 48, 56, 117, 47, 41, 40, 117, 54, 51, 56, 117, 54, 51, 56, 57, 35, 57, 40, 51, 42, 46, 116, 62, 35, 54, 51, 56]),
-        _decode([117, 47, 41, 40, 117, 56, 51, 52, 117, 62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40]),
-        _decode([117, 30, 63, 44, 63, 54, 53, 42, 63, 40, 117, 47, 41, 40, 117, 56, 51, 52, 117, 62, 63, 56, 47, 61, 41, 63, 40, 44, 63, 40])
-    ]
 
     // MARK: - Anti clone
 

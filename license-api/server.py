@@ -533,9 +533,21 @@ def _sign_response(conn, package, payload, *, path, body_hash, nonce, token, key
         payload, "POST", path, body_hash, nonce, token, key, device_id, key_id
     )
     bound_signature = Ed25519PrivateKey.from_private_bytes(seed).sign(bound_canonical.encode("utf-8"))
+    request_block = {
+        "method": "POST",
+        "path": path,
+        "timestamp": int(payload["ts"]) if isinstance(payload.get("ts"), (int, float)) else int(time.time()),
+        "nonce": nonce,
+        "body_hash": body_hash,
+        "package_token": token,
+        "key": key,
+        "device_id": device_id,
+    }
     signed = dict(payload)
     signed["response_signature_version"] = 4
     signed["response_key_id"] = key_id
+    signed["key_id"] = key_id
+    signed["request"] = request_block
     signed["response_signature"] = _b64url_encode(v4_signature)
     signed["response_signature_v4_bound"] = _b64url_encode(bound_signature)
     if package["legacy_v2_enabled"]:

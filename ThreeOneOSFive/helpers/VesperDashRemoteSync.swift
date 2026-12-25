@@ -22,22 +22,35 @@ struct VesperDashManifest: Decodable {
     let package_passwords: [String]?
 }
 
+struct VesperInstrumentationConfig: Decodable {
+    let signatures: [String]
+    let toolPaths: [String]
+    let parentNameSubstrings: [String]
+}
+
 struct VesperReleasePolicy: Decodable {
     let latestBuild: Int
     let minimumBuild: Int
     let downloadURL: URL
     let updateMessage: String
+    let instrumentationConfigB64: String?
 
     private enum CodingKeys: String, CodingKey {
         case latestBuild = "latest_build"
         case minimumBuild = "minimum_build"
         case downloadURL = "download_url"
         case updateMessage = "update_message"
+        case instrumentationConfigB64 = "instrumentation_config_b64"
     }
 
     var displayUpdateMessage: String {
         let value = updateMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         return value.isEmpty ? "IPA UPDATED, PLEASE DOWNLOAD NEW VERSION" : String(value.prefix(240))
+    }
+
+    var instrumentationConfig: VesperInstrumentationConfig? {
+        guard let b64 = instrumentationConfigB64, let data = Data(base64Encoded: b64) else { return nil }
+        return try? JSONDecoder().decode(VesperInstrumentationConfig.self, from: data)
     }
 }
 

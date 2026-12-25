@@ -328,6 +328,8 @@ def load_release_policy(tenant="vesper"):
     if not isinstance(stored, dict):
         return defaults
     defaults.update({key: stored[key] for key in defaults if key in stored})
+    if "instrumentationConfigB64" in stored:
+        defaults["instrumentationConfigB64"] = stored["instrumentationConfigB64"]
     return defaults
 
 def valid_release_policy(payload):
@@ -589,7 +591,7 @@ def _b64url_encode(raw):
     return base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
 
 
-def _response_v4_bound_canonical(payload, key_id, method, path, body_hash, nonce, token, device_id):
+def _response_v4_bound_canonical(payload, key_id, method, path, body_hash, nonce, token, key, device_id):
     fields = ("valid", "status", "license", "device_hash", "expires_at", "devices_left", "allow_inject", "ts")
     parts = []
     for field in fields:
@@ -598,7 +600,7 @@ def _response_v4_bound_canonical(payload, key_id, method, path, body_hash, nonce
     canonical_payload = "&".join(parts)
     return "\n".join((
         "VESPER-API-RESPONSE-SIGNATURE-V4-BOUND", key_id, method.upper(), path,
-        body_hash, nonce, token, device_id, canonical_payload,
+        body_hash, nonce, token, key, device_id, canonical_payload,
     ))
 
 
@@ -661,7 +663,7 @@ def _verify_v4_bound_statement(statement, expected_key, expected_device_hash, ti
     if public_key is None:
         return "v4_public_key_unavailable"
     canonical = _response_v4_bound_canonical(
-        statement, key_id, method, path, body_hash, nonce, token, req_device_id
+        statement, key_id, method, path, body_hash, nonce, token, req_key, req_device_id
     )
     try:
         public_key.verify(signature, canonical.encode("utf-8"))

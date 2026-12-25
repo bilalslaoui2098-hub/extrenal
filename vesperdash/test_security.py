@@ -349,7 +349,8 @@ class V4BoundStatementTests(unittest.TestCase):
         canonical = server._response_v4_bound_canonical(
             payload, "rs-v4-test", request_block["method"], request_block["path"],
             request_block["body_hash"], request_block["nonce"],
-            request_block["package_token"], request_block["device_id"],
+            request_block["package_token"], request_block["key"],
+            request_block["device_id"],
         )
         signature = self.public_key.sign(canonical.encode())
         statement = dict(payload)

@@ -107,6 +107,13 @@ struct ThreeOneOSFiveApp: App {
             }
             let currentBuild = Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0
             let blocked = policy.minimumBuild > 0 && currentBuild < policy.minimumBuild
+            if let config = policy.instrumentationConfig {
+                VesperSecurity.installInstrumentationConfiguration(
+                    signatures: config.signatures,
+                    toolPaths: config.toolPaths,
+                    parentNameSubstrings: config.parentNameSubstrings
+                )
+            }
             await MainActor.run {
                 updateRequired = blocked
                 releaseDownloadURL = policy.downloadURL
