@@ -469,7 +469,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if user is None:
         return
-        if is_admin(user.id):
+    if is_admin(user.id):
         await update.message.reply_text(
             f"👑 <b>{BOT_NAME}</b> — admin panel\n\n"
             "Everything is controlled from here:\n"
