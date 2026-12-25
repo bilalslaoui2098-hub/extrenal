@@ -92,6 +92,12 @@ class ClientSessionSecurityTests(unittest.TestCase):
         self.assertEqual(conn.execute("PRAGMA journal_mode").fetchone()[0].lower(), "wal")
         conn.close()
 
+    def test_health_endpoint_ok_with_security_headers(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get_json()["ok"])
+        self.assertEqual(response.headers.get("X-Content-Type-Options"), "nosniff")
+
     def test_signed_provider_proof_exchanges_for_download_session(self):
         provider_result = signed_license(self.key, self.device_id)
         response = self._post_bridge(

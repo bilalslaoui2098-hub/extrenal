@@ -528,7 +528,6 @@ def too_large(_):
 
 
 @app.get("/health")
-@app.after_request
 def _security_headers(response):
     response.headers.setdefault("Cache-Control", "no-store")
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
@@ -542,6 +541,12 @@ def _security_headers(response):
     return response
 
 
+@app.after_request
+def _security_headers_hook(response):
+    return _security_headers(response)
+
+
+@app.get("/health")
 def health():
     return jsonify(ok=True, service="vesperdash", time=int(time.time()))
 
