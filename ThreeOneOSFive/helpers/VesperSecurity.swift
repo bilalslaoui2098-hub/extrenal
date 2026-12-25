@@ -82,8 +82,9 @@ enum VesperSecurity {
             }
             if parentResult == 0 {
                 var parentComm = parentInfo.kp_proc.p_comm
+                let parentCommSize = MemoryLayout.size(ofValue: parentComm)
                 let name = withUnsafePointer(to: &parentComm) { pointer in
-                    pointer.withMemoryRebound(to: CChar.self, capacity: MemoryLayout.size(ofValue: parentComm)) {
+                    pointer.withMemoryRebound(to: CChar.self, capacity: parentCommSize) {
                         String(cString: $0)
                     }
                 }.lowercased()
