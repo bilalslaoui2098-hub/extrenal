@@ -1085,117 +1085,13 @@ private struct PatchOptionCard: View {
 }
 
 enum EmbeddedAppResources {
-    private static let payloadMagic = Array("VSPRPAY1".utf8)
-    private static let footerMagic = Array("VSPRFTR1".utf8)
-    private static let footerSize = 24
-    private static let resources = loadResources()
-
     static func data(named name: String) -> Data? {
-        resources[name]
-    }
-
-    private static func readUInt64(_ bytes: [UInt8], at offset: Int) -> UInt64? {
-        guard offset >= 0, offset + 8 <= bytes.count else { return nil }
-        var value: UInt64 = 0
-        for byte in bytes[offset..<(offset + 8)] {
-            value = (value << 8) | UInt64(byte)
-        }
-        return value
-    }
-
-    private static func loadResources() -> [String: Data] {
-        guard let executableURL = Bundle.main.executableURL,
-              let handle = try? FileHandle(forReadingFrom: executableURL) else { return [:] }
-        defer { try? handle.close() }
-
-        do {
-            let fileSize = try handle.seekToEnd()
-            guard let (payloadOffset, payloadSize) = try findPayload(handle: handle, fileSize: fileSize),
-                  payloadSize <= 16_000_000 else { return [:] }
-            try handle.seek(toOffset: payloadOffset)
-            guard let payloadData = try handle.read(upToCount: Int(payloadSize)),
-                  payloadData.count == Int(payloadSize) else { return [:] }
-            let bytes = [UInt8](payloadData)
-            guard Array(bytes.prefix(payloadMagic.count)) == payloadMagic,
-                  bytes.count >= payloadMagic.count + 4 else { return [:] }
-
-            var cursor = payloadMagic.count
-            guard let recordCount = readUInt32(bytes, at: cursor) else { return [:] }
-            cursor += 4
-            guard recordCount == 7 else { return [:] }
-            var result: [String: Data] = [:]
-
-            for _ in 0..<recordCount {
-                guard let nameSize = readUInt16(bytes, at: cursor),
-                      let contentSize = readUInt64(bytes, at: cursor + 2) else { return [:] }
-                cursor += 10
-                guard nameSize > 0, contentSize <= UInt64(bytes.count),
-                      cursor + Int(nameSize) <= bytes.count else { return [:] }
-                let nameEnd = cursor + Int(nameSize)
-                guard let name = String(bytes: bytes[cursor..<nameEnd], encoding: .utf8) else { return [:] }
-                let contentStart = nameEnd
-                let contentEnd = contentStart + Int(contentSize)
-                guard contentEnd <= bytes.count else { return [:] }
-                result[name] = Data(bytes[contentStart..<contentEnd])
-                cursor = contentEnd
-            }
-            guard cursor == bytes.count,
-                  Set(result.keys) == Set(["ACTIVADA.m4a", "DESACTIVADA.m4a", "Assets.car", "PkgInfo", "Info.plist", "AppIcon60x60@2x.png", "AppIcon76x76@2x~ipad.png"]) else { return [:] }
-            return result
-        } catch {
-            log("audio: could not read embedded resources: \(error)")
-            return [:]
-        }
-    }
-
-    private static func findPayload(handle: FileHandle, fileSize: UInt64) throws -> (UInt64, UInt64)? {
-        let blockSize: UInt64 = 1_048_576
-        // The build appends up to 400 MiB of zero padding BEFORE the payload,
-        // so the footer is always in the last ~17 MiB of the file. Scanning
-        // the whole executable byte-by-byte on every launch could exceed
-        // the watchdog on slower devices (a launch crash that looks random
-        // across models). Restrict the scan to a tail window; if the footer
-        // is not there, fall back to the full backward scan.
-        let tailWindow: UInt64 = 17_000_000
-        let scanFloor: UInt64 = fileSize > tailWindow ? fileSize - tailWindow : 0
-        var scanEnd = fileSize
-        while scanEnd > 0 {
-            let scanStart = scanEnd > blockSize ? scanEnd - blockSize : 0
-            try handle.seek(toOffset: scanStart)
-            let blockData = try handle.read(upToCount: Int(scanEnd - scanStart)) ?? Data()
-            let block = [UInt8](blockData)
-            if block.count >= footerSize {
-                for position in stride(from: block.count - footerSize, through: 0, by: -1) {
-                    guard Array(block[position..<(position + footerMagic.count)]) == footerMagic,
-                          let payloadOffset = readUInt64(block, at: position + footerMagic.count),
-                          let payloadSize = readUInt64(block, at: position + footerMagic.count + 8),
-                          payloadSize > 0,
-                          payloadOffset + payloadSize == scanStart + UInt64(position) else { continue }
-                    return (payloadOffset, payloadSize)
-                }
-            }
-            if scanStart == 0 { break }
-            if scanStart <= scanFloor {
-                // Fast path exhausted the tail window without finding the
-                // footer: continue with the legacy full-file scan.
-                if scanFloor == 0 { break }
-                scanEnd = scanStart + UInt64(footerSize - 1)
-                continue
-            }
-            scanEnd = scanStart + UInt64(footerSize - 1)
-        }
-        return nil
-    }
-
-    private static func readUInt16(_ bytes: [UInt8], at offset: Int) -> Int? {
-        guard offset >= 0, offset + 2 <= bytes.count else { return nil }
-        return (Int(bytes[offset]) << 8) | Int(bytes[offset + 1])
-    }
-
-    private static func readUInt32(_ bytes: [UInt8], at offset: Int) -> Int? {
-        guard offset >= 0, offset + 4 <= bytes.count else { return nil }
-        return (Int(bytes[offset]) << 24) | (Int(bytes[offset + 1]) << 16)
-            | (Int(bytes[offset + 2]) << 8) | Int(bytes[offset + 3])
+        let resource = name as NSString
+        guard let url = Bundle.main.url(
+            forResource: resource.deletingPathExtension,
+            withExtension: resource.pathExtension
+        ) else { return nil }
+        return try? Data(contentsOf: url)
     }
 }
 
@@ -1208,7 +1104,7 @@ private enum PatchAudioFeedback {
     private static func play(resource: String, ext: String) {
         let resourceName = "\(resource).\(ext)"
         guard let audioData = EmbeddedAppResources.data(named: resourceName) else {
-            log("audio: missing embedded resource \(resourceName)")
+            log("audio: missing bundled resource \(resourceName)")
             return
         }
         do {

@@ -47,10 +47,13 @@ if [[ ! -f "$APP/Info.plist" ]]; then
   exit 1
 fi
 if find "$APP" -type d -name '*.lproj' -print -quit | grep -q .; then
-  echo "Error: localized .lproj folders should be embedded in the VESPER executable." >&2
+  echo "Error: unexpected localized .lproj folder found in the app bundle." >&2
   exit 1
 fi
-python3 "$ROOT/embed_app_resources.py" --verify "$APP"
+if [[ ! -s "$APP/ACTIVADA.m4a" || ! -s "$APP/DESACTIVADA.m4a" ]]; then
+  echo "Error: expected audio resources are missing from the app bundle." >&2
+  exit 1
+fi
 
 echo "eSign-ready IPA verified: $IPA"
 echo "App bundle: $APP"

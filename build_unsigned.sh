@@ -78,9 +78,10 @@ echo "Verified no bundled local patch resources; patches are loaded only from Ve
 /usr/libexec/PlistBuddy -c "Set :CFBundlePackageType APPL" "$APP/Info.plist" || true
 
 test -f "$APP/VESPER"
-# Append embedded resources directly; do not inflate the executable with filler.
-python3 "$ROOT/embed_app_resources.py" "$APP"
-python3 "$ROOT/embed_app_resources.py" --strip-audio "$APP"
+# Keep audio as ordinary app-bundle resources. Do not append custom data to Mach-O;
+# signing tools expect the executable's load-command and __LINKEDIT ranges intact.
+test -s "$APP/ACTIVADA.m4a"
+test -s "$APP/DESACTIVADA.m4a"
 mkdir -p "$BUILD_DIR/Payload"
 cp -R "$APP" "$BUILD_DIR/Payload/"
 (

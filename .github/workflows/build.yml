@@ -196,11 +196,12 @@ jobs:
           test -f "$APP_PLIST"
           test -f "$APP_EXECUTABLE"
           test -s "$APP_EXECUTABLE"
+          test -s "$APP_DIR/ACTIVADA.m4a"
+          test -s "$APP_DIR/DESACTIVADA.m4a"
           if find "$APP_DIR" -type d -name '*.lproj' -print -quit | grep -q .; then
-            echo 'Localized .lproj folders should be embedded in the VESPER executable.' >&2
+            echo 'Unexpected localized .lproj folder found in the app bundle.' >&2
             exit 1
           fi
-          python3 embed_app_resources.py --verify "$APP_DIR"
           python3 - "$APP_DIR" "$APP_PLIST" <<'PY'
           import plistlib
           import sys
@@ -225,7 +226,7 @@ jobs:
           fallback = info.get("VesperLicenseServerFallbackURL", "")
           if fallback and not fallback.startswith("https://"):
               raise SystemExit("VesperLicenseServerFallbackURL must use HTTPS.")
-          print("Verified: direct VESPER SDK configuration, resource footer and non-empty executable are present.")
+          print("Verified: direct VESPER SDK configuration, bundled audio resources and non-empty executable are present.")
           PY
           IPA_BYTES="$(wc -c < build/VESPER-Build-49-unsigned.ipa | tr -d ' ')"
           echo "Compressed IPA size: ${IPA_BYTES} bytes"
