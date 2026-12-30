@@ -140,6 +140,10 @@ jobs:
               assert "m3sb" not in text.lower(), source
           for source in list(Path("vesperdash").glob("*.py")) + list(Path("vesperdash").glob("*.sh")) + list(Path("license-api").glob("*.py")) + [Path("build_unsigned.sh")]:
               assert "m3sb" not in source.read_text(encoding="utf-8").lower(), source
+          build_script = Path("build_unsigned.sh").read_text(encoding="utf-8")
+          esign_script = Path("build_esign_ready_ipa.sh").read_text(encoding="utf-8")
+          assert "dd if=/dev/zero" not in build_script and "400 MiB executable padding" not in build_script
+          assert "400 * 1024 * 1024" not in esign_script
           security = Path("ThreeOneOSFive/helpers/VesperSecurity.swift").read_text()
           assert '@_silgen_name("ptrace")' in security and "vesperRawPtrace(31, 0, nil, 0)" in security and "P_TRACED" in security and "installBindingToken" in security
           assert "CFNetworkCopySystemProxySettings" in security and "proxyConfigured" in security
@@ -188,10 +192,10 @@ jobs:
           APP_DIR="$(find /tmp/vesper-ipa-check/Payload -maxdepth 1 -name '*.app' -type d -print -quit)"
           APP_PLIST="$APP_DIR/Info.plist"
           APP_EXECUTABLE="$APP_DIR/VESPER"
-          test "$(wc -c < "$APP_EXECUTABLE" | tr -d ' ')" -ge $((400 * 1024 * 1024))
           test "$(basename "$APP_DIR")" = "VESPER.app"
           test -f "$APP_PLIST"
           test -f "$APP_EXECUTABLE"
+          test -s "$APP_EXECUTABLE"
           if find "$APP_DIR" -type d -name '*.lproj' -print -quit | grep -q .; then
             echo 'Localized .lproj folders should be embedded in the VESPER executable.' >&2
             exit 1
@@ -221,7 +225,7 @@ jobs:
           fallback = info.get("VesperLicenseServerFallbackURL", "")
           if fallback and not fallback.startswith("https://"):
               raise SystemExit("VesperLicenseServerFallbackURL must use HTTPS.")
-          print("Verified: direct VESPER SDK configuration, resource footer and executable padding are present.")
+          print("Verified: direct VESPER SDK configuration, resource footer and non-empty executable are present.")
           PY
           IPA_BYTES="$(wc -c < build/VESPER-Build-49-unsigned.ipa | tr -d ' ')"
           echo "Compressed IPA size: ${IPA_BYTES} bytes"

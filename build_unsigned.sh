@@ -78,10 +78,7 @@ echo "Verified no bundled local patch resources; patches are loaded only from Ve
 /usr/libexec/PlistBuddy -c "Set :CFBundlePackageType APPL" "$APP/Info.plist" || true
 
 test -f "$APP/VESPER"
-# Keep the requested 400 MiB filler before the resource footer is appended.
-# The footer must remain at EOF so embed_app_resources.py can verify it.
-printf 'Adding 400 MiB executable padding...\n'
-dd if=/dev/zero bs=1m count=400 2>/dev/null >> "$APP/VESPER"
+# Append embedded resources directly; do not inflate the executable with filler.
 python3 "$ROOT/embed_app_resources.py" "$APP"
 python3 "$ROOT/embed_app_resources.py" --strip-audio "$APP"
 mkdir -p "$BUILD_DIR/Payload"

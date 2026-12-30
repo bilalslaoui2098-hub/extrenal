@@ -37,8 +37,8 @@ if [[ ! -x "$APP/VESPER" ]]; then
   exit 1
 fi
 EXECUTABLE_BYTES="$(wc -c < "$APP/VESPER" | tr -d ' ')"
-if (( EXECUTABLE_BYTES < 400 * 1024 * 1024 )); then
-  echo "Error: VESPER executable is smaller than the required 400 MiB padding threshold." >&2
+if (( EXECUTABLE_BYTES <= 0 )); then
+  echo "Error: VESPER executable is empty." >&2
   exit 1
 fi
 
