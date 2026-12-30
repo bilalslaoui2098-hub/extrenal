@@ -25,46 +25,6 @@ xcodebuild \
 
 APP="$ARCHIVE/Products/Applications/VESPER.app"
 test -d "$APP"
-python3 - "$APP/Info.plist" <<'PYTOKEN'
-import os, plistlib, sys
-from pathlib import Path
-from urllib.parse import urlparse
-
-token = os.environ.get("VESPER_PACKAGE_TOKEN", "")
-secret = os.environ.get("VESPER_HMAC_SECRET", "")
-server_url = os.environ.get("VESPER_LICENSE_URL", "").strip().rstrip("/")
-fallback_url = os.environ.get("VESPER_LICENSE_URL_FALLBACK", "").strip().rstrip("/")
-if len(token) < 16:
-    raise SystemExit("VESPER_PACKAGE_TOKEN is required to build an activatable IPA.")
-if len(secret) < 32:
-    raise SystemExit("VESPER_HMAC_SECRET must be configured as a GitHub Actions secret; values are never printed.")
-if not server_url:
-    raise SystemExit("VESPER_LICENSE_URL is required (your VESPER License API HTTPS base URL).")
-
-def require_https(value, name):
-    parsed = urlparse(value)
-    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
-        raise SystemExit(f"{name} must be a valid HTTPS URL.")
-
-require_https(server_url, "VESPER_LICENSE_URL")
-if fallback_url:
-    require_https(fallback_url, "VESPER_LICENSE_URL_FALLBACK")
-path = Path(sys.argv[1])
-with path.open("rb") as stream:
-    info = plistlib.load(stream)
-# The SDK needs these values at runtime. They are secrets, but any value shipped
-# in an IPA can be extracted by a determined user; never log or commit them.
-info["VesperLicenseServerURL"] = server_url
-if fallback_url and fallback_url != server_url:
-    info["VesperLicenseServerFallbackURL"] = fallback_url
-else:
-    info.pop("VesperLicenseServerFallbackURL", None)
-info["VesperPackageToken"] = token
-info["VesperHMACSecret"] = secret
-with path.open("wb") as stream:
-    plistlib.dump(info, stream, sort_keys=False)
-PYTOKEN
-
 # Remote patches must never be embedded in the signed app. Remove packages
 # from every possible Xcode resource layout, not only from the app root.
 find "$APP" -type f -name '*.3105' -print -delete
